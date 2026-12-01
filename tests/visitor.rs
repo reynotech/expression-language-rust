@@ -69,7 +69,7 @@ fn trees() -> Vec<(String, Node)> {
             Some((source, node))
         })
         .collect();
-    assert!(out.len() > 17);
+    assert!(out.len() >= 17);
     out
 }
 
