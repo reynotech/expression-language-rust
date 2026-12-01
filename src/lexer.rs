@@ -2,6 +2,7 @@
 
 use crate::error::{Error, Result};
 use crate::function::Dialect;
+use crate::limits::{exceeded, ExecutionLimits, LimitKind};
 use crate::token::{Token, TokenStream, TokenType, TokenValue};
 
 /// Operators in the exact order Symfony's regular expression tries them
@@ -84,21 +85,58 @@ const OPERATORS_JS: &[(&str, bool)] = &[
 ];
 
 /// Tokenizes expressions.
+///
+/// A lexer can enforce the parse-time part of an
+/// [`ExecutionLimits`]: the length of the expression
+/// and the number of tokens.
+///
+/// ```
+/// use expression_language::{Error, ExecutionLimits, LimitKind, Lexer};
+///
+/// let lexer = Lexer::with_limits(&ExecutionLimits::default().with_max_tokens(3));
+/// assert!(lexer.tokenize("1 + 2").is_ok());
+/// match lexer.tokenize("1 + 2 + 3").unwrap_err() {
+///     Error::Limit(e) => assert_eq!(e.limit, LimitKind::MaxTokens),
+///     other => panic!("{other:?}"),
+/// }
+/// ```
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Lexer {
     dialect: Dialect,
+    max_length: Option<usize>,
+    max_tokens: Option<usize>,
 }
 
 impl Lexer {
     pub fn new() -> Self {
         Lexer {
             dialect: Dialect::Php,
+            max_length: None,
+            max_tokens: None,
         }
     }
 
     /// A lexer speaking the given [`Dialect`].
     pub fn with_dialect(dialect: Dialect) -> Self {
-        Lexer { dialect }
+        Lexer {
+            dialect,
+            ..Lexer::new()
+        }
+    }
+
+    /// A PHP-dialect lexer enforcing `max_expression_length` and `max_tokens`
+    /// of the limits.
+    pub fn with_limits(limits: &ExecutionLimits) -> Self {
+        Lexer::new().limited_by(limits)
+    }
+
+    /// This lexer, enforcing `max_expression_length` and `max_tokens` of the
+    /// limits (keeps the dialect).
+    #[must_use]
+    pub fn limited_by(mut self, limits: &ExecutionLimits) -> Self {
+        self.max_length = limits.max_expression_length;
+        self.max_tokens = limits.max_tokens;
+        self
     }
 
     /// The dialect this lexer follows.
@@ -108,6 +146,16 @@ impl Lexer {
 
     /// Tokenizes an expression.
     pub fn tokenize(&self, expression: &str) -> Result<TokenStream> {
+        // before anything is copied or scanned
+        if let Some(max) = self.max_length {
+            if expression.len() > max {
+                return Err(exceeded(
+                    LimitKind::MaxExpressionLength,
+                    max,
+                    expression.len(),
+                ));
+            }
+        }
         let expression: String = expression
             .chars()
             .map(|c| {
@@ -144,7 +192,11 @@ impl Lexer {
 
         let syntax = |msg: String, at: usize| Error::syntax(msg, pos(at), &expression, None, None);
 
+        let max_tokens = self.max_tokens.unwrap_or(usize::MAX);
         while cursor < end {
+            if tokens.len() > max_tokens {
+                return Err(exceeded(LimitKind::MaxTokens, max_tokens, tokens.len()));
+            }
             let c = b[cursor];
             if c == b' ' {
                 cursor += 1;
@@ -246,6 +298,9 @@ impl Lexer {
             }
         }
 
+        if tokens.len() > max_tokens {
+            return Err(exceeded(LimitKind::MaxTokens, max_tokens, tokens.len()));
+        }
         tokens.push(Token::new(
             TokenType::Eof,
             TokenValue::None,

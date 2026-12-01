@@ -4,11 +4,12 @@
 //! integer overflow to float, `TypeError`s for non-numeric operands, etc.
 
 use crate::error::{Error, Result};
+use crate::limits::{exceeded, Budget, ExecutionLimits, LimitKind, DEFAULT_MAX_RANGE_LENGTH};
+use crate::pcre::{self, Cached, RegexLimits};
 use crate::value::{float_to_int, Array, Key, Value};
 use regex::{Regex, RegexBuilder};
 use std::cmp::Ordering;
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 
 /// A PHP number.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -470,6 +471,16 @@ pub fn concat(l: &Value, r: &Value) -> Result<Value> {
     Ok(Value::String(s))
 }
 
+/// [`concat`] that checks the length of the result against the limits of
+/// `budget` before building it.
+pub(crate) fn concat_with(l: &Value, r: &Value, budget: &Budget<'_>) -> Result<Value> {
+    let mut s = to_php_string(l)?;
+    let r = to_php_string(r)?;
+    budget.check_string_len(s.len().saturating_add(r.len()))?;
+    s.push_str(&r);
+    Ok(Value::String(s))
+}
+
 // ---------------------------------------------------------------------------
 // Comparison
 // ---------------------------------------------------------------------------
@@ -625,10 +636,46 @@ pub fn strict_eq(l: &Value, r: &Value) -> bool {
 /// higher; this protects against accidental multi-gigabyte arrays).
 pub const MAX_RANGE_LENGTH: u64 = 1_000_000;
 
+/// What one element of a range costs in [`Value::approx_size`] units: the
+/// entry, its integer key and the value.
+const RANGE_ELEMENT_SIZE: usize = 48;
+
+/// Checks that a range of `count` elements may be built: the cap of the
+/// `..` operator, then the size limits of the array. `too_large` builds the
+/// historical error used while the cap is the default one.
+fn check_range_count(
+    count: u128,
+    budget: &Budget<'_>,
+    too_large: impl Fn(u128) -> Error,
+) -> Result<()> {
+    if let Some(max) = budget.range_cap() {
+        if count > max as u128 {
+            return Err(if max == DEFAULT_MAX_RANGE_LENGTH {
+                too_large(count)
+            } else {
+                exceeded(
+                    LimitKind::MaxRangeLength,
+                    max,
+                    usize::try_from(count).unwrap_or(usize::MAX),
+                )
+            });
+        }
+    }
+    let count = usize::try_from(count).unwrap_or(usize::MAX);
+    budget.check_array_len(count)?;
+    budget.precheck_size(count.saturating_mul(RANGE_ELEMENT_SIZE))
+}
+
 /// PHP's `range($start, $end)` with the default step (PHP >= 8.3 semantics).
 pub fn range(start: &Value, end: &Value) -> Result<Value> {
+    range_with(start, end, &Budget::new(&ExecutionLimits::DEFAULT))
+}
+
+/// [`range`] under the limits of `budget`.
+pub(crate) fn range_with(start: &Value, end: &Value, budget: &Budget<'_>) -> Result<Value> {
     // PHP refuses ranges above 2^30 elements; we also refuse anything above
-    // MAX_RANGE_LENGTH to avoid accidental multi-gigabyte allocations.
+    // the range cap (1,000,000 by default) to avoid accidental multi-gigabyte
+    // allocations.
     const PHP_MAX_SIZE: u128 = 1_073_741_824;
     fn too_large(a: &Num, b: &Num, count: u128) -> Error {
         if count > PHP_MAX_SIZE {
@@ -715,9 +762,10 @@ pub fn range(start: &Value, end: &Value) -> Result<Value> {
             ));
         }
         let count = (span.floor() as u128).saturating_add(1);
-        if count > u128::from(MAX_RANGE_LENGTH) {
+        if count > PHP_MAX_SIZE {
             return Err(too_large(&a, &b, count));
         }
+        check_range_count(count, budget, |c| too_large(&a, &b, c))?;
         let count = count as u64;
         let mut out = Array::new();
         for i in 0..count {
@@ -731,9 +779,10 @@ pub fn range(start: &Value, end: &Value) -> Result<Value> {
         unreachable!("float endpoints handled above")
     };
     let count = (i128::from(x) - i128::from(y)).unsigned_abs() + 1;
-    if count > u128::from(MAX_RANGE_LENGTH) {
+    if count > PHP_MAX_SIZE {
         return Err(too_large(&a, &b, count));
     }
+    check_range_count(count, budget, |c| too_large(&a, &b, c))?;
     let mut out = Array::new();
     if x <= y {
         for i in x..=y {
@@ -940,6 +989,11 @@ pub fn js_in_array(needle: &Value, haystack: &Value) -> Result<bool> {
 
 /// `BinaryNode.range()` of the TypeScript port.
 pub fn js_range(start: &Value, end: &Value) -> Result<Value> {
+    js_range_with(start, end, &Budget::new(&ExecutionLimits::DEFAULT))
+}
+
+/// [`js_range`] under the limits of `budget`.
+pub(crate) fn js_range_with(start: &Value, end: &Value, budget: &Budget<'_>) -> Result<Value> {
     static NUMERIC: OnceLock<Regex> = OnceLock::new();
     let numeric_re = NUMERIC.get_or_init(|| {
         Regex::new(r"^[ \t\n\r\x0b\x0c]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\x0b\x0c]*$")
@@ -978,13 +1032,19 @@ pub fn js_range(start: &Value, end: &Value) -> Result<Value> {
         ));
     }
     let length = (last - first).abs().floor() + 1.0;
-    if length > MAX_RANGE_LENGTH as f64 {
-        return Err(Error::Value(format!(
+    // a length beyond u128 cannot be told from "huge"
+    let count = if length >= 3.0e38 {
+        u128::MAX
+    } else {
+        length as u128
+    };
+    check_range_count(count, budget, |_| {
+        Error::Value(format!(
             "range(): The range would have {} elements, the maximum is {}.",
             js_number_to_string(length),
             MAX_RANGE_LENGTH
-        )));
-    }
+        ))
+    })?;
     let step = if first <= last { 1.0 } else { -1.0 };
     let mut out = Array::new();
     for i in 0..length as u64 {
@@ -1001,6 +1061,12 @@ pub fn js_range(start: &Value, end: &Value) -> Result<Value> {
 /// `BinaryNode.evaluateMatches()` of the TypeScript port: `/pattern/flags`
 /// or a bare pattern, tested against `subject`.
 pub fn js_matches(regexp: &str, subject: &str) -> Result<bool> {
+    js_matches_with(regexp, subject, &RegexLimits::DEFAULT)
+}
+
+/// [`js_matches`] under regular expression limits.
+pub(crate) fn js_matches_with(regexp: &str, subject: &str, limits: &RegexLimits) -> Result<bool> {
+    limits.check_pattern(regexp)?;
     let invalid = |why: String| {
         Error::Syntax(format!(
             "Regexp \"{}\" passed to \"matches\" is not valid.[SyntaxError: {}]",
@@ -1035,27 +1101,40 @@ pub fn js_matches(regexp: &str, subject: &str) -> Result<bool> {
         )));
     }
 
-    static CACHE: OnceLock<Mutex<HashMap<String, Regex>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(re) = cache.lock().unwrap().get(regexp) {
-        return Ok(re.is_match(subject));
+    let cache = pcre::js_cache();
+    if let Some(cached) = cache.lock().unwrap().get(regexp) {
+        if cached.fits(limits) {
+            return Ok(cached.regex.is_match(subject));
+        }
     }
-    let re = RegexBuilder::new(pattern)
+    let mut builder = RegexBuilder::new(pattern);
+    limits
+        .configure(&mut builder)
         .case_insensitive(seen.contains('i'))
         .multi_line(seen.contains('m'))
-        .dot_matches_new_line(seen.contains('s'))
-        .build()
-        .map_err(|e| {
-            invalid(format!(
-                "Invalid regular expression: /{}/{}: {}",
-                pattern, flags, e
-            ))
-        })?;
+        .dot_matches_new_line(seen.contains('s'));
+    let re = builder.build().map_err(|e| {
+        if limits.compiled_size.is_some() {
+            if let Some(limit_error) = limits.size_error(&e) {
+                return limit_error;
+            }
+        }
+        invalid(format!(
+            "Invalid regular expression: /{}/{}: {}",
+            pattern, flags, e
+        ))
+    })?;
     let matched = re.is_match(subject);
-    let mut cache = cache.lock().unwrap();
-    if cache.len() >= 4096 {
-        cache.clear();
-    }
-    cache.insert(regexp.to_owned(), re);
+    let cached = Cached {
+        regex: re,
+        size: limits.effective_size(),
+        dfa: limits.effective_dfa(),
+    };
+    pcre::cache_insert(
+        &mut cache.lock().unwrap(),
+        regexp.to_owned(),
+        cached,
+        limits.cache_entries,
+    );
     Ok(matched)
 }

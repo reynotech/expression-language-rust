@@ -11,6 +11,8 @@ use std::sync::Arc;
 
 /// Turns the already-compiled arguments into the compiled call.
 pub type CompilerFn = Arc<dyn Fn(&[String]) -> String + Send + Sync>;
+/// Like [`CompilerFn`], but may fail (Symfony's compilers may throw).
+pub type TryCompilerFn = Arc<dyn Fn(&[String]) -> Result<String> + Send + Sync>;
 /// Evaluates the call: receives the expression variables and the evaluated arguments.
 pub type EvaluatorFn = Arc<dyn Fn(&Values, &[Value]) -> Result<Value> + Send + Sync>;
 
@@ -19,6 +21,7 @@ pub type EvaluatorFn = Arc<dyn Fn(&Values, &[Value]) -> Result<Value> + Send + S
 pub struct ExpressionFunction {
     name: String,
     compiler: CompilerFn,
+    try_compiler: Option<TryCompilerFn>,
     evaluator: EvaluatorFn,
     deprecation: Option<String>,
 }
@@ -32,8 +35,40 @@ impl ExpressionFunction {
         ExpressionFunction {
             name: name.into(),
             compiler: Arc::new(compiler),
+            try_compiler: None,
             evaluator: Arc::new(evaluator),
             deprecation: None,
+        }
+    }
+
+    /// A function whose compiler can fail, like a Symfony compiler that throws.
+    ///
+    /// `compile()` propagates the error, and
+    /// [`CompiledExpressionLanguage::dump_compiled`](crate::CompiledExpressionLanguage::dump_compiled)
+    /// falls back to calling the evaluator. [`compiler`](Self::compiler)
+    /// remains available as a lossy view that returns an empty string when
+    /// the compilation fails.
+    pub fn new_fallible<C, E>(name: impl Into<String>, compiler: C, evaluator: E) -> Self
+    where
+        C: Fn(&[String]) -> Result<String> + Send + Sync + 'static,
+        E: Fn(&Values, &[Value]) -> Result<Value> + Send + Sync + 'static,
+    {
+        let try_compiler: TryCompilerFn = Arc::new(compiler);
+        let lossy = try_compiler.clone();
+        ExpressionFunction {
+            name: name.into(),
+            compiler: Arc::new(move |args| lossy(args).unwrap_or_default()),
+            try_compiler: Some(try_compiler),
+            evaluator: Arc::new(evaluator),
+            deprecation: None,
+        }
+    }
+
+    /// Compiles a call, reporting a failing compiler as an error.
+    pub fn try_compile(&self, arguments: &[String]) -> Result<String> {
+        match &self.try_compiler {
+            Some(compile) => compile(arguments),
+            None => Ok((self.compiler)(arguments)),
         }
     }
 
@@ -307,10 +342,7 @@ fn js_builtin_functions(constants: &Constants) -> Vec<ExpressionFunction> {
             js_min_max("max", args, Ordering::Greater)
         }),
         ExpressionFunction::new("now", call("now"), |_, _| {
-            let millis = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_millis());
-            Ok(Value::Int(millis as i64))
+            Ok(Value::Int(crate::clock::now_millis()?))
         }),
         ExpressionFunction::new("count", call("count"), |_, args| {
             let Some(value) = args.first() else {

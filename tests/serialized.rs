@@ -2,6 +2,13 @@
 //! `ExpressionTest::testSerialization` and of `SerializedParsedExpression`
 //! (PHP `serialize()` is JSON through the `serde` cargo feature).
 //! The TypeScript tests are ported literally in `ts_serialized.rs`.
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 
 use expression_language::serialized::SerializedParsedExpression;
 

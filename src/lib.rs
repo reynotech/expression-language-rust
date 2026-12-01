@@ -19,6 +19,7 @@
 //!
 //! [Symfony ExpressionLanguage]: https://symfony.com/doc/current/components/expression_language.html
 
+#![forbid(unsafe_code)]
 #![allow(
     clippy::needless_range_loop,
     clippy::collapsible_match,
@@ -27,6 +28,7 @@
 )]
 
 pub mod cache;
+pub mod clock;
 pub mod compiled;
 pub mod compiler;
 pub mod constant;
@@ -36,9 +38,11 @@ pub mod expression;
 pub mod function;
 pub mod language;
 pub mod lexer;
+pub mod limits;
 pub mod node;
 pub mod ops;
 pub mod parser;
+pub mod policy;
 pub mod providers;
 pub mod serialized;
 pub mod token;
@@ -57,10 +61,15 @@ pub use deprecation::DeprecationHandler;
 pub use error::{Error, Result};
 pub use expression::{Expression, ExpressionSource, ParsedExpression};
 pub use function::{Dialect, ExpressionFunction, ExpressionFunctionProvider, Functions};
-pub use language::ExpressionLanguage;
+pub use language::{ExpressionLanguage, ExpressionLanguageBuilder};
 pub use lexer::Lexer;
+pub use limits::{
+    Budget, CancellationToken, EvalContext, ExecutionLimits, ExecutionReport, LimitExceeded,
+    LimitKind,
+};
 pub use node::{ArrayNode, ConstantNode, GetAttrNode, GetAttrType, Node};
 pub use parser::{Name, Parser, IGNORE_UNKNOWN_FUNCTIONS, IGNORE_UNKNOWN_VARIABLES};
+pub use policy::{AccessKind, AccessPolicy};
 pub use serialized::SerializedParsedExpression;
 pub use token::{Token, TokenStream, TokenType, TokenValue};
 pub use value::{Array, DynObject, Key, Object, Value, Values};

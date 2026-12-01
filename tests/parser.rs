@@ -13,6 +13,13 @@
 //!   (`Int(3)`) is asserted.
 //! * PHP `['foo' => 'bar']` (compiled `foo`, used in the expression as `bar`)
 //!   is `Name::aliased("foo", "bar")`.
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 
 use expression_language::{
     ArrayNode, Error, GetAttrType, Lexer, Name, Node, Parser, Value, IGNORE_UNKNOWN_FUNCTIONS,

@@ -6,6 +6,13 @@
 //! `constant()` / `enum()` tests, `ConstantFunctionProvider`, Fiber test, and
 //! everything that runs compiled code through `eval()` (for those we assert
 //! the compiled *string* instead, or only that compilation succeeds).
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 
 use expression_language::*;
 use std::fmt::Debug;

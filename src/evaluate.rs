@@ -1,48 +1,127 @@
 //! Evaluation of the AST, following PHP semantics.
 
-use crate::compiler::matches_checked;
+use crate::compiler::matches_checked_with;
 use crate::error::{Error, Result};
 use crate::function::{Dialect, Functions};
 use crate::jsops;
+use crate::limits::{Budget, EvalContext};
 use crate::node::{GetAttrNode, GetAttrType, Node};
 use crate::ops;
+use crate::pcre::RegexLimits;
+use crate::policy::{AccessPolicy, UNKNOWN_SEGMENT};
 use crate::value::{Array, Key, Value, Values};
+use std::borrow::Cow;
+
+static ALLOW_ALL: AccessPolicy = AccessPolicy::ALLOW_ALL;
 
 impl Node {
     /// Evaluates the node with the registered functions and variables.
+    ///
+    /// This is [`evaluate_with`](Self::evaluate_with) under the compatible
+    /// defaults: `ExecutionLimits::default()` and an `AccessPolicy` that
+    /// allows everything.
     pub fn evaluate(&self, functions: &Functions, values: &Values) -> Result<Value> {
+        let budget = Budget::DEFAULT;
+        let ctx = EvalContext::new(functions, values, &budget, &ALLOW_ALL);
+        self.evaluate_with(&ctx)
+    }
+
+    /// Evaluates the node, charging the budget of `ctx` and enforcing its
+    /// access policy.
+    ///
+    /// Each node evaluated is one operation; function, property and method
+    /// calls are also counted on their own; the values built are measured
+    /// against the size limits. The budget can be read afterwards.
+    ///
+    /// ```
+    /// use expression_language::{Budget, Error, EvalContext, ExecutionLimits, ExpressionLanguage, LimitKind, Values};
+    /// use expression_language::policy::AccessPolicy;
+    ///
+    /// let el = ExpressionLanguage::new();
+    /// let parsed = el.parse("1 + 2 + 3 + 4", &[], 0).unwrap();
+    ///
+    /// let limits = ExecutionLimits::default().with_max_operations(3);
+    /// let budget = Budget::new(&limits);
+    /// let (values, policy) = (Values::new(), AccessPolicy::allow_all());
+    /// let ctx = EvalContext::new(el.functions(), &values, &budget, &policy);
+    /// match parsed.nodes().evaluate_with(&ctx).unwrap_err() {
+    ///     Error::Limit(e) => assert_eq!(e.limit, LimitKind::MaxOperations),
+    ///     other => panic!("{other:?}"),
+    /// }
+    /// ```
+    pub fn evaluate_with(&self, ctx: &EvalContext<'_>) -> Result<Value> {
+        // the common case, where only the operations are counted
+        if ctx.budget.needs_inspection() {
+            return self.evaluate_inspected(ctx);
+        }
+        ctx.budget.tick()?;
+        self.eval_node(ctx)
+    }
+
+    /// [`evaluate_with`](Self::evaluate_with) when the depth is tracked or
+    /// the values are measured.
+    #[inline(never)]
+    fn evaluate_inspected(&self, ctx: &EvalContext<'_>) -> Result<Value> {
+        match self {
+            // the nodes without children: no level to enter
+            Node::Name(name) => {
+                ctx.budget.enter_leaf()?;
+                // measured before it is cloned: a huge variable is never copied
+                match ctx.values.get(name) {
+                    Some(v) => {
+                        ctx.budget.inspect(v)?;
+                        Ok(v.clone())
+                    }
+                    None => Ok(Value::Null),
+                }
+            }
+            Node::Constant(c) => {
+                ctx.budget.enter_leaf()?;
+                ctx.budget.inspect(&c.value)?;
+                Ok(c.value.clone())
+            }
+            _ => {
+                ctx.budget.enter()?;
+                let result = self.eval_node(ctx);
+                ctx.budget.leave();
+                if !self.passes_values_through() {
+                    let value = result?;
+                    ctx.budget.inspect(&value)?;
+                    return Ok(value);
+                }
+                result
+            }
+        }
+    }
+
+    /// Whether the node returns a value one of its children produced (and
+    /// that was measured there).
+    fn passes_values_through(&self) -> bool {
+        matches!(self, Node::Conditional { .. } | Node::NullCoalesce { .. })
+    }
+
+    /// The evaluation proper, once the operation is charged.
+    fn eval_node(&self, ctx: &EvalContext<'_>) -> Result<Value> {
         match self {
             Node::Constant(c) => Ok(c.value.clone()),
-            Node::Name(name) => Ok(values.get(name).cloned().unwrap_or(Value::Null)),
+            Node::Name(name) => Ok(ctx.values.get(name).cloned().unwrap_or(Value::Null)),
             Node::NullCoalescedName(_) => Ok(Value::Null),
             Node::Unary { operator, node } => {
-                let value = node.evaluate(functions, values)?;
-                match operator.as_str() {
-                    "not" | "!" if functions.dialect() == Dialect::Js => {
-                        Ok(Value::Bool(!ops::js_truthy(&value)))
-                    }
-                    "not" | "!" => Ok(Value::Bool(!ops::to_bool(&value))),
-                    "+" if functions.dialect() == Dialect::Js => jsops::plus(&value),
-                    "-" if functions.dialect() == Dialect::Js => jsops::neg(&value),
-                    "~" if functions.dialect() == Dialect::Js => jsops::bit_not(&value),
-                    "+" => ops::plus(&value),
-                    "-" => ops::neg(&value),
-                    "~" => ops::bit_not(&value),
-                    _ => Ok(value),
-                }
+                let value = node.evaluate_with(ctx)?;
+                evaluate_unary(operator, value, ctx.functions.dialect() == Dialect::Js)
             }
             Node::Binary {
                 operator,
                 left,
                 right,
-            } => evaluate_binary(operator, left, right, functions, values),
+            } => evaluate_binary(operator, left, right, ctx),
             Node::Conditional {
                 expr1,
                 expr2,
                 expr3,
             } => {
-                let value = expr1.evaluate(functions, values)?;
-                let truthy = if functions.dialect() == Dialect::Js {
+                let value = expr1.evaluate_with(ctx)?;
+                let truthy = if ctx.functions.dialect() == Dialect::Js {
                     ops::js_truthy(&value)
                 } else {
                     ops::to_bool(&value)
@@ -50,55 +129,80 @@ impl Node {
                 if truthy {
                     match expr2 {
                         None => Ok(value),
-                        Some(e) => e.evaluate(functions, values),
+                        Some(e) => e.evaluate_with(ctx),
                     }
                 } else {
-                    expr3.evaluate(functions, values)
+                    expr3.evaluate_with(ctx)
                 }
             }
             Node::NullCoalesce { expr1, expr2 } => {
-                let value = expr1.evaluate(functions, values)?;
+                let value = expr1.evaluate_with(ctx)?;
                 if value.is_null() {
-                    expr2.evaluate(functions, values)
+                    expr2.evaluate_with(ctx)
                 } else {
                     Ok(value)
                 }
             }
-            Node::Function { name, arguments } => {
-                let mut args = Vec::with_capacity(arguments.len());
-                for a in arguments {
-                    args.push(a.evaluate(functions, values)?);
-                }
-                let function = functions.get(name).ok_or_else(|| {
-                    Error::Logic(format!("The function \"{}\" does not exist.", name))
-                })?;
-                (function.evaluator())(values, &args)
-            }
+            Node::Function { name, arguments } => evaluate_function(name, arguments, ctx),
             Node::GetAttr(g) => {
+                // this node was charged by the caller, the links below charge themselves
                 let mut short_circuited = false;
-                evaluate_chain(g, functions, values, &mut short_circuited)
+                evaluate_link(g, ctx, &mut short_circuited).map(Cow::into_owned)
             }
-            Node::Array(a) => {
-                let mut result = Array::new();
-                for (k, v) in a.pairs() {
-                    let key = Key::from_value(&k.evaluate(functions, values)?)?;
-                    result.insert(key, v.evaluate(functions, values)?);
-                }
-                Ok(Value::Array(result))
-            }
+            Node::Array(a) => evaluate_array(a, ctx),
         }
     }
 }
 
-fn evaluate_binary(
-    op: &str,
-    left: &Node,
-    right: &Node,
-    functions: &Functions,
-    values: &Values,
-) -> Result<Value> {
-    let l = left.evaluate(functions, values)?;
-    let js = functions.dialect() == Dialect::Js;
+fn evaluate_unary(operator: &str, value: Value, js: bool) -> Result<Value> {
+    match operator {
+        "not" | "!" if js => Ok(Value::Bool(!ops::js_truthy(&value))),
+        "not" | "!" => Ok(Value::Bool(!ops::to_bool(&value))),
+        "+" if js => jsops::plus(&value),
+        "-" if js => jsops::neg(&value),
+        "~" if js => jsops::bit_not(&value),
+        "+" => ops::plus(&value),
+        "-" => ops::neg(&value),
+        "~" => ops::bit_not(&value),
+        _ => Ok(value),
+    }
+}
+
+fn evaluate_function(name: &str, arguments: &[Node], ctx: &EvalContext<'_>) -> Result<Value> {
+    if ctx.policy.restricts_functions() {
+        ctx.policy.check_function(name)?;
+    }
+    let mut args = Vec::with_capacity(arguments.len());
+    for a in arguments {
+        args.push(a.evaluate_with(ctx)?);
+    }
+    // right before host code runs: a cancellation point
+    ctx.budget.function_call()?;
+    if ctx.policy.restricts_constants() && matches!(name, "constant" | "enum") {
+        if let Some(Value::String(constant)) = args.first() {
+            ctx.policy.check_constant(constant)?;
+        }
+    }
+    let function = ctx
+        .functions
+        .get(name)
+        .ok_or_else(|| Error::Logic(format!("The function \"{}\" does not exist.", name)))?;
+    (function.evaluator())(ctx.values, &args)
+}
+
+fn evaluate_array(a: &crate::node::ArrayNode, ctx: &EvalContext<'_>) -> Result<Value> {
+    ctx.budget.check_array_len(a.pairs().len())?;
+    let mut result = Array::new();
+    for (k, v) in a.pairs() {
+        let key = Key::from_value(&k.evaluate_with(ctx)?)?;
+        result.insert(key, v.evaluate_with(ctx)?);
+    }
+    Ok(Value::Array(result))
+}
+
+fn evaluate_binary(op: &str, left: &Node, right: &Node, ctx: &EvalContext<'_>) -> Result<Value> {
+    let l = left.evaluate_with(ctx)?;
+    let js = ctx.functions.dialect() == Dialect::Js;
 
     // short-circuit operators
     if js {
@@ -108,18 +212,18 @@ fn evaluate_binary(
                 return if ops::js_truthy(&l) {
                     Ok(l)
                 } else {
-                    right.evaluate(functions, values)
+                    right.evaluate_with(ctx)
                 }
             }
             "and" | "&&" => {
                 return if ops::js_truthy(&l) {
-                    right.evaluate(functions, values)
+                    right.evaluate_with(ctx)
                 } else {
                     Ok(l)
                 }
             }
             "xor" => {
-                let r = right.evaluate(functions, values)?;
+                let r = right.evaluate_with(ctx)?;
                 return Ok(Value::Bool(ops::js_truthy(&l) != ops::js_truthy(&r)));
             }
             _ => {}
@@ -128,36 +232,35 @@ fn evaluate_binary(
     match op {
         "or" | "||" => {
             return Ok(Value::Bool(
-                ops::to_bool(&l) || ops::to_bool(&right.evaluate(functions, values)?),
+                ops::to_bool(&l) || ops::to_bool(&right.evaluate_with(ctx)?),
             ))
         }
         "and" | "&&" => {
             return Ok(Value::Bool(
-                ops::to_bool(&l) && ops::to_bool(&right.evaluate(functions, values)?),
+                ops::to_bool(&l) && ops::to_bool(&right.evaluate_with(ctx)?),
             ))
         }
         "xor" => {
             return Ok(Value::Bool(
-                ops::to_bool(&l) ^ ops::to_bool(&right.evaluate(functions, values)?),
+                ops::to_bool(&l) ^ ops::to_bool(&right.evaluate_with(ctx)?),
             ))
         }
         _ => {}
     }
 
-    let r = right.evaluate(functions, values)?;
+    let r = right.evaluate_with(ctx)?;
     if js {
         match op {
             "in" => return Ok(Value::Bool(ops::js_in_array(&l, &r)?)),
             "not in" => return Ok(Value::Bool(!ops::js_in_array(&l, &r)?)),
-            ".." => return ops::js_range(&l, &r),
+            ".." => return ops::js_range_with(&l, &r, ctx.budget),
             "===" => return Ok(Value::Bool(ops::js_strict_eq(&l, &r))),
             "!==" => return Ok(Value::Bool(!ops::js_strict_eq(&l, &r))),
             "~" => {
-                return Ok(Value::String(format!(
-                    "{}{}",
-                    ops::js_to_string(&l),
-                    ops::js_to_string(&r)
-                )))
+                let (left, right) = (ops::js_to_string(&l), ops::js_to_string(&r));
+                ctx.budget
+                    .check_string_len(left.len().saturating_add(right.len()))?;
+                return Ok(Value::String(format!("{}{}", left, right)));
             }
             "matches" => {
                 let subject = if l.is_null() {
@@ -165,12 +268,19 @@ fn evaluate_binary(
                 } else {
                     ops::js_to_string(&l)
                 };
-                return Ok(Value::Bool(ops::js_matches(
+                return Ok(Value::Bool(ops::js_matches_with(
                     &ops::js_to_string(&r),
                     &subject,
+                    &RegexLimits::from_limits(ctx.budget.limits()),
                 )?));
             }
-            "+" => return jsops::add(&l, &r),
+            "+" => {
+                if let (Value::String(a), Value::String(b)) = (&l, &r) {
+                    ctx.budget
+                        .check_string_len(a.len().saturating_add(b.len()))?;
+                }
+                return jsops::add(&l, &r);
+            }
             "-" => return jsops::sub(&l, &r),
             "*" => return jsops::mul(&l, &r),
             "**" => return jsops::pow(&l, &r),
@@ -197,7 +307,7 @@ fn evaluate_binary(
         "in" => Ok(Value::Bool(ops::in_array_strict(&l, &r)?)),
         "not in" => Ok(Value::Bool(!ops::in_array_strict(&l, &r)?)),
         "**" => ops::pow(&l, &r),
-        ".." => ops::range(&l, &r),
+        ".." => ops::range_with(&l, &r, ctx.budget),
         "contains" | "starts with" | "ends with" => {
             let (func, arg1) = match op {
                 "contains" => ("str_contains", "haystack"),
@@ -223,7 +333,7 @@ fn evaluate_binary(
         "<=" => Ok(Value::Bool(ops::less_eq(&l, &r))),
         "+" => ops::add(&l, &r),
         "-" => ops::sub(&l, &r),
-        "~" => ops::concat(&l, &r),
+        "~" => ops::concat_with(&l, &r, ctx.budget),
         "*" => ops::mul(&l, &r),
         "/" => {
             if is_zero(&r, js) {
@@ -257,7 +367,11 @@ fn evaluate_binary(
                 }
                 other => ops::to_php_string(other)?,
             };
-            Ok(Value::Int(i64::from(matches_checked(&regexp, &subject)?)))
+            Ok(Value::Int(i64::from(matches_checked_with(
+                &regexp,
+                &subject,
+                &RegexLimits::from_limits(ctx.budget.limits()),
+            )?)))
         }
         other if js => Err(Error::Php(format!("Operator \"{}\" not supported.", other))),
         other => Err(Error::Logic(format!(
@@ -287,36 +401,96 @@ fn attribute_is_null_safe(g: &GetAttrNode) -> bool {
     matches!(&g.attribute, Node::Constant(c) if c.is_null_safe)
 }
 
-fn evaluate_chain(
+/// The dotted path of the chain below an access, for the policy: variables,
+/// properties, methods and constant keys are known, anything else is an
+/// unknown segment (which only a `*` of a pattern matches).
+fn access_path(node: &Node) -> String {
+    match node {
+        Node::Name(name) | Node::NullCoalescedName(name) => name.clone(),
+        Node::GetAttr(g) => {
+            let base = access_path(&g.node);
+            match g.kind {
+                GetAttrType::Property | GetAttrType::Method => {
+                    format!("{}.{}", base, attribute_name(g))
+                }
+                GetAttrType::Array => match &g.attribute {
+                    Node::Constant(c) => format!(
+                        "{}.{}",
+                        base,
+                        ops::to_php_string(&c.value).unwrap_or_default()
+                    ),
+                    _ => format!("{}.{}", base, UNKNOWN_SEGMENT),
+                },
+            }
+        }
+        _ => UNKNOWN_SEGMENT.to_owned(),
+    }
+}
+
+/// `path.name` for the member a [`GetAttrNode`] reads.
+fn member_path(g: &GetAttrNode, name: &str) -> String {
+    format!("{}.{}", access_path(&g.node), name)
+}
+
+/// A key of an offset read, as the name the policy sees.
+fn key_name(key: &Value) -> String {
+    ops::to_php_string(key).unwrap_or_default()
+}
+
+/// Evaluates `a.b`, `a.b()` and `a[b]` chains. A variable at the base of the
+/// chain is borrowed, not cloned, and so are the elements of arrays read from
+/// it: indexing a big array does not copy it.
+fn evaluate_chain<'v>(
     g: &GetAttrNode,
-    functions: &Functions,
-    values: &Values,
+    ctx: &EvalContext<'v>,
     short_circuited: &mut bool,
-) -> Result<Value> {
+) -> Result<Cow<'v, Value>> {
+    // each link of the chain is a node of the tree
+    ctx.budget.enter()?;
+    let result = evaluate_link(g, ctx, short_circuited);
+    ctx.budget.leave();
+    result
+}
+
+fn evaluate_link<'v>(
+    g: &GetAttrNode,
+    ctx: &EvalContext<'v>,
+    short_circuited: &mut bool,
+) -> Result<Cow<'v, Value>> {
+    let functions = ctx.functions;
     let null_safe = g.is_null_safe;
-    let value = match &g.node {
-        Node::GetAttr(inner) => evaluate_chain(inner, functions, values, short_circuited)?,
-        other => other.evaluate(functions, values)?,
+    let value: Cow<'v, Value> = match &g.node {
+        Node::GetAttr(inner) => evaluate_chain(inner, ctx, short_circuited)?,
+        Node::Name(name) => {
+            ctx.budget.enter()?;
+            ctx.budget.leave();
+            match ctx.values.get(name) {
+                Some(v) => Cow::Borrowed(v),
+                None => Cow::Owned(Value::Null),
+            }
+        }
+        other => Cow::Owned(other.evaluate_with(ctx)?),
     };
 
     match g.kind {
         GetAttrType::Property => {
             if value.is_null() && (attribute_is_null_safe(g) || g.is_null_coalesce) {
                 *short_circuited = true;
-                return Ok(Value::Null);
+                return Ok(Cow::Owned(Value::Null));
             }
             if value.is_null() && *short_circuited {
-                return Ok(Value::Null);
+                return Ok(Cow::Owned(Value::Null));
+            }
+            let name = attribute_name(g);
+            if ctx.policy.restricts_properties() {
+                ctx.policy.check_property(&member_path(g, &name), &name)?;
             }
             if functions.dialect() == Dialect::Js {
                 // `value?.[property] ?? null` inside `??`, a plain
                 // `value[property]` on anything that is an object
-                let js_property = || js_property(&value, &attribute_name(g));
-                if g.is_null_coalesce {
-                    return Ok(js_property());
-                }
-                if matches!(value, Value::Array(_) | Value::Object(_)) {
-                    return Ok(js_property());
+                if g.is_null_coalesce || matches!(*value, Value::Array(_) | Value::Object(_)) {
+                    ctx.budget.property_access()?;
+                    return Ok(Cow::Owned(js_property(&value, &name)));
                 }
                 return Err(Error::Runtime(format!(
                     "Unable to get property \"{}\" of non-object \"{}\".",
@@ -324,9 +498,9 @@ fn evaluate_chain(
                     g.node.dump()
                 )));
             }
-            let Value::Object(object) = &value else {
+            let Value::Object(object) = &*value else {
                 if g.is_null_coalesce {
-                    return Ok(Value::Null);
+                    return Ok(Cow::Owned(Value::Null));
                 }
                 return Err(Error::Runtime(format!(
                     "Unable to get property \"{}\" of non-object \"{}\".",
@@ -334,19 +508,24 @@ fn evaluate_chain(
                     g.node.dump()
                 )));
             };
-            Ok(object
-                .get_property(&attribute_name(g))
-                .unwrap_or(Value::Null))
+            ctx.budget.property_access()?;
+            Ok(Cow::Owned(
+                object.get_property(&name).unwrap_or(Value::Null),
+            ))
         }
         GetAttrType::Method => {
             if value.is_null() && attribute_is_null_safe(g) {
                 *short_circuited = true;
-                return Ok(Value::Null);
+                return Ok(Cow::Owned(Value::Null));
             }
             if value.is_null() && *short_circuited {
-                return Ok(Value::Null);
+                return Ok(Cow::Owned(Value::Null));
             }
-            let Value::Object(object) = &value else {
+            let name = attribute_name(g);
+            if ctx.policy.restricts_methods() {
+                ctx.policy.check_method(&member_path(g, &name), &name)?;
+            }
+            let Value::Object(object) = &*value else {
                 return Err(Error::Runtime(format!(
                     "Unable to call method \"{}\" of non-object \"{}\".",
                     g.attribute.dump(),
@@ -355,13 +534,15 @@ fn evaluate_chain(
             };
             let mut args = Vec::with_capacity(g.arguments.len());
             for a in &g.arguments {
-                args.push(a.evaluate(functions, values)?);
+                args.push(a.evaluate_with(ctx)?);
             }
-            match object.call_method(&attribute_name(g), &args) {
-                Some(result) => result,
+            // right before host code runs: a cancellation point
+            ctx.budget.method_call()?;
+            match object.call_method(&name, &args) {
+                Some(result) => result.map(Cow::Owned),
                 None => Err(Error::Runtime(format!(
                     "Unable to call method \"{}\" of object \"{}\".",
-                    attribute_name(g),
+                    name,
                     object.class_name()
                 ))),
             }
@@ -369,10 +550,10 @@ fn evaluate_chain(
         GetAttrType::Array => {
             if value.is_null() && (null_safe || *short_circuited) {
                 *short_circuited = true;
-                return Ok(Value::Null);
+                return Ok(Cow::Owned(Value::Null));
             }
-            let is_object = matches!(&value, Value::Object(_));
-            let accessible = match &value {
+            let is_object = matches!(&*value, Value::Object(_));
+            let accessible = match &*value {
                 Value::Array(_) => true,
                 Value::Object(o) => o.is_array_access(),
                 _ => false,
@@ -383,15 +564,35 @@ fn evaluate_chain(
                     g.node.dump()
                 )));
             }
-            let key = g.attribute.evaluate(functions, values)?;
-            match &value {
-                Value::Array(a) => ops::array_get(a, &key),
-                Value::Object(o) => o.offset_get(&key),
-                Value::String(s) if g.is_null_coalesce && functions.dialect() == Dialect::Js => {
-                    Ok(js_string_offset(s, &key))
+            let key = g.attribute.evaluate_with(ctx)?;
+            match value {
+                Cow::Borrowed(Value::Array(a)) => {
+                    let k = Key::from_value(&key)?;
+                    Ok(match a.get(&k) {
+                        Some(v) => Cow::Borrowed(v),
+                        None => Cow::Owned(Value::Null),
+                    })
                 }
-                Value::String(s) if g.is_null_coalesce => Ok(string_offset(s, &key)),
-                _ => Ok(Value::Null),
+                Cow::Owned(Value::Array(a)) => ops::array_get(&a, &key).map(Cow::Owned),
+                other => match &*other {
+                    Value::Object(o) => {
+                        if ctx.policy.restricts_properties() {
+                            let name = key_name(&key);
+                            ctx.policy.check_property(&member_path(g, &name), &name)?;
+                        }
+                        ctx.budget.property_access()?;
+                        o.offset_get(&key).map(Cow::Owned)
+                    }
+                    Value::String(s)
+                        if g.is_null_coalesce && functions.dialect() == Dialect::Js =>
+                    {
+                        Ok(Cow::Owned(js_string_offset(s, &key)))
+                    }
+                    Value::String(s) if g.is_null_coalesce => {
+                        Ok(Cow::Owned(string_offset(s, &key)))
+                    }
+                    _ => Ok(Cow::Owned(Value::Null)),
+                },
             }
         }
     }

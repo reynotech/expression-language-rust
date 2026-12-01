@@ -32,7 +32,8 @@ assert_eq!(
 | Custom functions (`ExpressionFunction`, `ExpressionFunctionProvider`); built-ins `min`, `max`, `count` | ✅ |
 | `constant()` / `enum()` and `ConstantFunctionProvider` (with a `Constants` registry) | ✅ |
 | Function deprecations (`ExpressionFunction::deprecate`, configurable handler) | ✅ |
-| Parsed-expression cache (`ExpressionCache`, 1024-entry LRU `ArrayCache`) | ✅ |
+| Parsed-expression cache (`ExpressionCache`, 1024-entry LRU `ArrayCache`; keys namespaced by dialect and function registry) | ✅ |
+| Execution limits, deterministic budget, cancellation and access policy (`ExecutionLimits`, `AccessPolicy`, `ExpressionLanguage::builder()`) | ✅ |
 | `CompiledExpressionLanguage` (`precompile`, `dump_compiled` → PHP file identical to Symfony's) | ✅ (see notes) |
 | `SerializedParsedExpression` / `ParsedExpression::serialize` | ✅ behind the `serde` feature |
 | Optional providers: `MathProvider`, `StringProvider`, `ArrayProvider`, `DateProvider` | ✅ |
@@ -120,6 +121,31 @@ assert_eq!(el.compile("a + 1", &["a".into()])?, "(a + 1)");
 The JS operators are verified against Node.js (`tools/js-oracle`), the PHP ones against PHP
 (`tools/php-oracle`).
 
+### Untrusted expressions: limits, policy, cancellation
+
+The default configuration is Symfony-compatible and permissive. For rules written by users, opt in to bounds and
+an allow-list (see [`SECURITY.md`](SECURITY.md) for what the engine does and does not protect):
+
+```rust
+use expression_language::*;
+
+let el = ExpressionLanguage::builder()
+    .dialect(Dialect::Php)
+    .limits(ExecutionLimits::untrusted().with_max_operations(1_000))
+    .policy(AccessPolicy::allow_all().deny_property("*.password"))
+    .build()?;
+
+// an expression that tries to allocate 50 million values is refused, deterministically
+let bomb = format!("[{}]", vec!["1..999999"; 50].join(","));
+assert!(matches!(el.evaluate(bomb.as_str(), &Values::new()), Err(Error::Limit(_))));
+# Ok::<(), Error>(())
+```
+
+Limits cover expression length, tokens, AST depth and size, evaluation depth, operations, calls, array and string
+sizes, ranges, regex size, cumulative value size and deserialized input; `CancellationToken` lets another thread
+stop an evaluation (no async runtime needed). Host functions and `Object` implementations you register are **not**
+sandboxed.
+
 ### Cargo features
 
 - `serde` (off by default): JSON serialization of `Node` / `ParsedExpression`, and `SerializedParsedExpression`.
@@ -154,7 +180,12 @@ The JS operators are verified against Node.js (`tools/js-oracle`), the PHP ones 
   file; `dump_compiled()` does generate the same PHP file as Symfony.
 - `DateProvider` has no time-zone database: only `UTC`, offsets and abbreviations work; `strtotime` returns
   `false` for names such as `Europe/Paris`.
+- Minimum supported Rust version: 1.85. The crate forbids `unsafe` and builds for `wasm32-unknown-unknown` (install a clock with `clock::set_time_source`, since that target has none).
 - In debug builds the 2 MiB stack of test threads can overflow near the 256-level nesting limit; release builds are fine.
+
+## More documentation
+
+[`AUDIT.md`](AUDIT.md) (technical audit) · [`ROADMAP.md`](ROADMAP.md) · [`SECURITY.md`](SECURITY.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`TS_DIVERGENCES.md`](TS_DIVERGENCES.md)
 
 ## License
 

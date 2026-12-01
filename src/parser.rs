@@ -3,7 +3,9 @@
 use crate::deprecation::DeprecationHandler;
 use crate::error::{Error, Result};
 use crate::function::{Dialect, Functions};
+use crate::limits::{exceeded, tree_stats, ExecutionLimits, LimitKind, MAX_PARSE_NESTING};
 use crate::node::{ArrayNode, GetAttrType, Node};
+use crate::policy::AccessPolicy;
 use crate::token::{Token, TokenStream, TokenType, TokenValue};
 use crate::value::Value;
 
@@ -12,7 +14,7 @@ pub const IGNORE_UNKNOWN_VARIABLES: u32 = 1;
 /// Do not fail on functions that are not registered.
 pub const IGNORE_UNKNOWN_FUNCTIONS: u32 = 2;
 
-const MAX_NESTING_LEVEL: usize = 256;
+const MAX_NESTING_LEVEL: usize = MAX_PARSE_NESTING;
 
 /// The variables read by an expression, see [`Parser::parse_with_variables`].
 pub type Variables = indexmap::IndexMap<String, Option<usize>>;
@@ -63,12 +65,28 @@ impl From<&String> for Name {
 }
 
 /// Converts a token stream into a [`Node`] tree.
-#[derive(Clone, Default)]
+///
+/// A parser can enforce the tree limits of an
+/// [`ExecutionLimits`] (`max_ast_depth`,
+/// `max_ast_nodes`) with [`with_limits`](Parser::with_limits), and refuse the
+/// functions an [`AccessPolicy`] denies with [`with_policy`](Parser::with_policy).
+#[derive(Clone)]
 pub struct Parser {
     functions: Vec<String>,
     deprecations: std::collections::HashMap<String, String>,
     on_deprecation: Option<DeprecationHandler>,
     dialect: Dialect,
+    /// the nesting cap, and whether it was lowered by the limits
+    nesting_cap: usize,
+    nesting_from_limits: bool,
+    max_nodes: Option<usize>,
+    policy: AccessPolicy,
+}
+
+impl Default for Parser {
+    fn default() -> Self {
+        Parser::new(Vec::<String>::new())
+    }
 }
 
 impl std::fmt::Debug for Parser {
@@ -91,7 +109,42 @@ impl Parser {
             deprecations: Default::default(),
             on_deprecation: None,
             dialect: Dialect::Php,
+            nesting_cap: MAX_NESTING_LEVEL,
+            nesting_from_limits: false,
+            max_nodes: None,
+            policy: AccessPolicy::allow_all(),
         }
+    }
+
+    /// Makes this parser enforce `max_ast_depth` and `max_ast_nodes` of the
+    /// limits. The nesting cap of 256 always applies; `max_ast_depth` can only
+    /// lower it.
+    ///
+    /// ```
+    /// use expression_language::{Error, ExecutionLimits, Lexer, LimitKind, Parser};
+    ///
+    /// let parser = Parser::new(["min"]).with_limits(&ExecutionLimits::default().with_max_ast_nodes(3));
+    /// let tokens = Lexer::new().tokenize("1 + 2 + 3").unwrap();
+    /// match parser.parse(tokens, &[], 0).unwrap_err() {
+    ///     Error::Limit(e) => assert_eq!(e.limit, LimitKind::MaxAstNodes),
+    ///     other => panic!("{other:?}"),
+    /// }
+    /// ```
+    #[must_use]
+    pub fn with_limits(mut self, limits: &ExecutionLimits) -> Self {
+        let (cap, from_limits) = limits.parse_nesting();
+        self.nesting_cap = cap;
+        self.nesting_from_limits = from_limits;
+        self.max_nodes = limits.max_ast_nodes;
+        self
+    }
+
+    /// Makes this parser refuse the functions `policy` denies
+    /// ([`Error::AccessDenied`]), also when the parse is only a lint.
+    #[must_use]
+    pub fn with_policy(mut self, policy: &AccessPolicy) -> Self {
+        self.policy = policy.clone();
+        self
     }
 
     /// Makes this parser follow the given [`Dialect`].
@@ -116,6 +169,7 @@ impl Parser {
                 .collect(),
             on_deprecation: Some(handler),
             dialect: functions.dialect(),
+            ..Parser::default()
         }
     }
 
@@ -187,8 +241,14 @@ impl Parser {
             Dialect::Php => ctx.stream.expression().len(),
             Dialect::Js => ctx.stream.tokens().len(),
         };
-        if MAX_NESTING_LEVEL <= size {
+        if self.nesting_cap <= size {
             ctx.check_depth(&node)?;
+        }
+        if let Some(max) = self.max_nodes {
+            let (nodes, _) = tree_stats(&node);
+            if nodes > max {
+                return Err(exceeded(LimitKind::MaxAstNodes, max, nodes));
+            }
         }
         Ok((node, ctx.variables))
     }
@@ -306,7 +366,14 @@ impl Context<'_> {
 
     fn enter_nesting_level(&mut self) -> Result<()> {
         self.nesting_level += 1;
-        if MAX_NESTING_LEVEL < self.nesting_level {
+        if self.parser.nesting_cap < self.nesting_level {
+            if self.parser.nesting_from_limits {
+                return Err(exceeded(
+                    LimitKind::MaxAstDepth,
+                    self.parser.nesting_cap,
+                    self.nesting_level,
+                ));
+            }
             return Err(self.err(
                 format!(
                     "Expression is nested too deeply, the maximum nesting level is {}",
@@ -419,6 +486,9 @@ impl Context<'_> {
                         let next_is_paren =
                             matches!(&self.cur().value, TokenValue::Str(s) if s == "(");
                         if next_is_paren {
+                            if self.parser.policy.restricts_functions() {
+                                self.parser.policy.check_function(name)?;
+                            }
                             if self.flags & IGNORE_UNKNOWN_FUNCTIONS == 0
                                 && !self.parser.functions.iter().any(|f| f == name)
                             {
@@ -648,7 +718,14 @@ impl Context<'_> {
     fn check_depth(&self, root: &Node) -> Result<()> {
         let mut stack: Vec<(&Node, usize)> = vec![(root, 1)];
         while let Some((node, depth)) = stack.pop() {
-            if MAX_NESTING_LEVEL < depth {
+            if self.parser.nesting_cap < depth {
+                if self.parser.nesting_from_limits {
+                    return Err(exceeded(
+                        LimitKind::MaxAstDepth,
+                        self.parser.nesting_cap,
+                        depth,
+                    ));
+                }
                 return Err(self.err(
                     format!(
                         "Expression is nested too deeply, the maximum nesting level is {}",

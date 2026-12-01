@@ -7,7 +7,6 @@ use super::strtotime::{self, Parsed, UNSET};
 use crate::error::Result;
 use crate::function::{ExpressionFunction, ExpressionFunctionProvider};
 use crate::value::{Array, Key, Value};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// PHP's date/time functions (UTC only).
 #[derive(Debug, Clone, Copy, Default)]
@@ -25,17 +24,10 @@ impl ExpressionFunctionProvider for DateProvider {
             php_function("strtotime", strtotime_fn),
             php_function("time", |a| {
                 Args::new("time", a, 0, 0)?;
-                Ok(Value::Int(now()))
+                Ok(Value::Int(crate::clock::now_seconds()?))
             }),
         ]
     }
-}
-
-fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
 }
 
 // ---------------------------------------------------------------------------
@@ -255,7 +247,10 @@ fn format_date(format: &str, ts: i64, gmt: bool) -> String {
 fn date_fn(name: &'static str, args: &[Value], gmt: bool) -> Result<Value> {
     let a = Args::new(name, args, 1, 2)?;
     let format = a.string(0, "format")?;
-    let ts = a.nullable_int(1, "timestamp")?.unwrap_or_else(now);
+    let ts = match a.nullable_int(1, "timestamp")? {
+        Some(t) => t,
+        None => crate::clock::now_seconds()?,
+    };
     Ok(Value::String(format_date(&format, ts, gmt)))
 }
 
@@ -269,7 +264,7 @@ fn checkdate(args: &[Value]) -> Result<Value> {
 
 fn mktime(name: &'static str, args: &[Value]) -> Result<Value> {
     let a = Args::new(name, args, 1, 6)?;
-    let cur = now();
+    let cur = crate::clock::now_seconds()?;
     let (cy, cm, cd) = civil_from_days(floor_div(cur, 86400));
     let csod = cur.rem_euclid(86400);
     // PHP keeps these as C ints (32 bit); the seconds stay 64 bit
@@ -302,7 +297,10 @@ fn mktime(name: &'static str, args: &[Value]) -> Result<Value> {
 fn strtotime_fn(args: &[Value]) -> Result<Value> {
     let a = Args::new("strtotime", args, 1, 2)?;
     let s = a.string(0, "datetime")?;
-    let base = a.nullable_int(1, "baseTimestamp")?.unwrap_or_else(now);
+    let base = match a.nullable_int(1, "baseTimestamp")? {
+        Some(t) => t,
+        None => crate::clock::now_seconds()?,
+    };
     let parsed = strtotime::parse(&s);
     if !parsed.errors.is_empty() {
         return Ok(Value::Bool(false));

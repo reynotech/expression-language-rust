@@ -9,6 +9,13 @@
 //!    it throws because the compiled code never calls it).
 //!  - "errors of the compiled code are not caught twice" / deprecation tests:
 //!    there is no generated code that could fail differently from the nodes.
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 
 use expression_language::compiled::{CompiledExpressionLanguage, CompiledExpressions};
 use expression_language::*;
@@ -38,9 +45,9 @@ fn expression_language() -> ExpressionLanguage {
         },
     ))
     .unwrap();
-    el.add_function(ExpressionFunction::new(
+    el.add_function(ExpressionFunction::new_fallible(
         "evaluated",
-        |_| panic!("Cannot be compiled."),
+        |_| Err(Error::Runtime("Cannot be compiled.".into())),
         |_, _| Ok(s("evaluated")),
     ))
     .unwrap();
@@ -50,9 +57,9 @@ fn expression_language() -> ExpressionLanguage {
         |_, _| Ok(s("evaluated")),
     ))
     .unwrap();
-    el.add_function(ExpressionFunction::new(
+    el.add_function(ExpressionFunction::new_fallible(
         "arg",
-        |_| panic!("Cannot be compiled."),
+        |_| Err(Error::Runtime("Cannot be compiled.".into())),
         |values, args| {
             Ok(values
                 .get(args[0].as_str().unwrap())

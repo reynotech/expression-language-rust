@@ -1,3 +1,10 @@
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 #![allow(non_snake_case)]
 //! Literal port of the TypeScript package's `expression-language.test.ts`
 //! (the TS tests are the SOURCE OF TRUTH: expectations are never adapted to

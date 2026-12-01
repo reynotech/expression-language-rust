@@ -25,6 +25,13 @@
 //!   process-wide "reported once" behaviour is ported with a child process.)
 //!
 //! Extra, not in the TypeScript suite: `should_report_the_message_to_the_deprecation_handler`.
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 
 use expression_language::constant::{ConstClass, ConstantFunctionProvider, Constants};
 use expression_language::*;

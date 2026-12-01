@@ -9,6 +9,13 @@
 //! Data-driven TS tests (`forEach` over rows) check every row and report all
 //! the mismatching rows at once. TS-only behaviour (`undefined`, prototypes,
 //! `toArray()`, JSON serialisation...) is kept as `#[ignore = "TS-only: ..."]`.
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 #![allow(dead_code, non_snake_case)]
 
 use expression_language::*;

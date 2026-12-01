@@ -1,12 +1,24 @@
 //! Error types, mirroring Symfony's exception hierarchy.
 
+use crate::limits::LimitExceeded;
+use crate::policy::AccessKind;
 use std::fmt;
 
 /// All the errors that lexing, parsing, compiling or evaluating can produce.
 ///
 /// The variants map to the Symfony exceptions of the same name. The payload is
 /// the final, fully formatted message.
+///
+/// [`Limit`](Error::Limit), [`Cancelled`](Error::Cancelled) and
+/// [`AccessDenied`](Error::AccessDenied) have no Symfony counterpart: they
+/// report that the host's [`ExecutionLimits`](crate::ExecutionLimits),
+/// [`CancellationToken`](crate::CancellationToken) or
+/// [`AccessPolicy`](crate::policy::AccessPolicy) stopped the expression.
+///
+/// The enum is `#[non_exhaustive]`: new variants may appear in minor versions,
+/// so a `match` needs a wildcard arm.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Error {
     /// `SyntaxError`: invalid expression (lexer, parser, invalid regexp...).
     Syntax(String),
@@ -28,6 +40,19 @@ pub enum Error {
     Arithmetic(String),
     /// PHP's generic `Error` (e.g. `Undefined constant`).
     Php(String),
+    /// A resource limit was exceeded, see [`ExecutionLimits`](crate::ExecutionLimits).
+    Limit(LimitExceeded),
+    /// The evaluation was stopped by a [`CancellationToken`](crate::CancellationToken).
+    Cancelled,
+    /// The [`AccessPolicy`](crate::policy::AccessPolicy) refused the access.
+    /// `name` is the function or constant name, or the property or method
+    /// (dotted path when known).
+    AccessDenied {
+        /// What kind of access was refused.
+        kind: AccessKind,
+        /// What it was aimed at.
+        name: String,
+    },
 }
 
 /// Crate-wide result alias.
@@ -35,8 +60,16 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 impl Error {
     /// The message, without the exception class.
+    ///
+    /// For the structured variants ([`Limit`](Error::Limit),
+    /// [`Cancelled`](Error::Cancelled), [`AccessDenied`](Error::AccessDenied))
+    /// this is a constant summary; the `Display` output has the details
+    /// (`Execution limit exceeded: max_operations (10000)`).
     pub fn message(&self) -> &str {
         match self {
+            Error::Limit(_) => "Execution limit exceeded.",
+            Error::Cancelled => "Evaluation cancelled.",
+            Error::AccessDenied { .. } => "Access denied.",
             Error::Syntax(m)
             | Error::Runtime(m)
             | Error::DivisionByZero(m)
@@ -51,7 +84,7 @@ impl Error {
     }
 
     /// Builds a syntax error exactly like Symfony's `SyntaxError` constructor:
-    /// `<message> around position <cursor> for expression `<expr>`.`, plus an
+    /// `<message> around position <cursor> for expression <expr>.`, plus an
     /// optional "Did you mean" suggestion.
     pub fn syntax(
         message: impl AsRef<str>,
@@ -120,13 +153,23 @@ impl Error {
             Error::Value(_) => "ValueError",
             Error::Arithmetic(_) => "ArithmeticError",
             Error::Php(_) => "Error",
+            Error::Limit(_) => "LimitExceeded",
+            Error::Cancelled => "Cancelled",
+            Error::AccessDenied { .. } => "AccessDenied",
         }
     }
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.message())
+        match self {
+            Error::Limit(e) => e.fmt(f),
+            Error::Cancelled => f.write_str("Evaluation cancelled."),
+            Error::AccessDenied { kind, name } => {
+                write!(f, "Access to the {} \"{}\" is denied.", kind, name)
+            }
+            other => f.write_str(other.message()),
+        }
     }
 }
 

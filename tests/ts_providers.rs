@@ -3,6 +3,13 @@
 //! JavaScript has a single `number` type, so `toBe(5)` / `toEqual(...)` are
 //! compared numerically (`Int(5)` == `Float(5.0)`); everything else follows the
 //! TypeScript expectations value for value.
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 
 use expression_language::providers::{ArrayProvider, DateProvider, MathProvider, StringProvider};
 use expression_language::*;

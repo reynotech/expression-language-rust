@@ -16,6 +16,13 @@
 //!    `toArray()` of a base Node, `isHash` (protected), the `compile` /
 //!    `evaluate` spies on mock children and `Object.assign` of a JSON
 //!    payload have no equivalent; the closest behaviours are tested instead.
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 
 use expression_language::function::Functions;
 use expression_language::token::TokenToStringJs;

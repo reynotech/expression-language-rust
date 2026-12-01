@@ -9,6 +9,13 @@
 //! * `new ArgumentsNode()` is an empty `Vec<Node>`; `ArgumentsNode.addElement`
 //!   is `vec.push`.
 //! * `Parser.parse(stream)` without names is `parse(stream, &[], 0)`.
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 #![allow(non_snake_case)]
 
 use expression_language::{

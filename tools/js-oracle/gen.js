@@ -117,6 +117,6 @@ for (const [op, fn] of Object.entries(unary)) {
   });
 }
 
-const out = path.join(__dirname, '..', '..', 'tests', 'fixtures', 'js_ops.expected.json');
+const out = process.argv[2] || path.join(__dirname, '..', '..', 'tests', 'fixtures', 'js_ops.expected.json');
 fs.writeFileSync(out, JSON.stringify({ pool: pool.map((make) => tag(make())), cases }));
 console.log(`${cases.length} cases -> ${out} (node ${process.version})`);

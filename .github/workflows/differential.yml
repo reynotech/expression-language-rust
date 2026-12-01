@@ -1,0 +1,36 @@
+name: Differential fixtures
+
+# Proves that the committed fixtures can be reproduced from the reference
+# implementations (Symfony on PHP, JavaScript operators on Node.js), and that
+# the crate still agrees with them.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * 1"
+  pull_request:
+    paths:
+      - "tools/**"
+      - "tests/fixtures/**"
+      - "tests/differential*.rs"
+
+env:
+  EXPRESSION_LANGUAGE_REQUIRE_FIXTURES: "1"
+
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: fixtures are reproducible
+        run: tools/regen-fixtures.sh --check
+      - name: crate agrees with PHP and Node.js
+        run: cargo test --all-features --test differential --test differential_js
