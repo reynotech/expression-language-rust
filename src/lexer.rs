@@ -146,6 +146,25 @@ impl Lexer {
 
     /// Tokenizes an expression.
     pub fn tokenize(&self, expression: &str) -> Result<TokenStream> {
+        self.tokenize_impl(expression, false)
+    }
+
+    /// Like [`tokenize`](Self::tokenize), also recording the byte range of
+    /// every token ([`TokenStream::token_ranges`]), which
+    /// [`Parser::parse_with_spans`](crate::Parser::parse_with_spans) needs.
+    ///
+    /// ```
+    /// use expression_language::Lexer;
+    ///
+    /// let stream = Lexer::new().tokenize_with_spans("a + 12").unwrap();
+    /// // a, +, 12 and the end of the expression
+    /// assert_eq!(stream.token_ranges().unwrap(), &[(0, 1), (2, 3), (4, 6), (6, 6)]);
+    /// ```
+    pub fn tokenize_with_spans(&self, expression: &str) -> Result<TokenStream> {
+        self.tokenize_impl(expression, true)
+    }
+
+    fn tokenize_impl(&self, expression: &str, record: bool) -> Result<TokenStream> {
         // before anything is copied or scanned
         if let Some(max) = self.max_length {
             if expression.len() > max {
@@ -189,6 +208,7 @@ impl Lexer {
         let mut cursor = 0usize;
         let mut tokens: Vec<Token> = Vec::new();
         let mut brackets: Vec<(u8, usize)> = Vec::new();
+        let mut ranges: Vec<(usize, usize)> = Vec::new();
 
         let syntax = |msg: String, at: usize| Error::syntax(msg, pos(at), &expression, None, None);
 
@@ -202,6 +222,7 @@ impl Lexer {
                 cursor += 1;
                 continue;
             }
+            let (token_start, token_count) = (cursor, tokens.len());
 
             let number_end = if js {
                 match_number_js(b, cursor)
@@ -296,6 +317,9 @@ impl Lexer {
                     cursor,
                 ));
             }
+            if record && tokens.len() > token_count {
+                ranges.push((token_start, cursor));
+            }
         }
 
         if tokens.len() > max_tokens {
@@ -311,7 +335,12 @@ impl Lexer {
             return Err(syntax(format!("Unclosed \"{}\".", expect as char), cur));
         }
 
-        Ok(TokenStream::new(tokens, expression))
+        let stream = TokenStream::new(tokens, expression);
+        if record {
+            ranges.push((end, end));
+            return Ok(stream.with_ranges(ranges));
+        }
+        Ok(stream)
     }
 }
 

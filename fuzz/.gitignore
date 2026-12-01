@@ -1,0 +1,6 @@
+target/
+artifacts/
+coverage/
+# keep the committed seed corpus, ignore what libFuzzer adds while running
+corpus/*/*
+!corpus/*/seed-*

@@ -762,10 +762,11 @@ pub(crate) fn range_with(start: &Value, end: &Value, budget: &Budget<'_>) -> Res
             ));
         }
         let count = (span.floor() as u128).saturating_add(1);
+        check_range_count(count, budget, |c| too_large(&a, &b, c))?;
+        // even with every limit lifted, PHP's own maximum array size applies
         if count > PHP_MAX_SIZE {
             return Err(too_large(&a, &b, count));
         }
-        check_range_count(count, budget, |c| too_large(&a, &b, c))?;
         let count = count as u64;
         let mut out = Array::new();
         for i in 0..count {
@@ -779,10 +780,11 @@ pub(crate) fn range_with(start: &Value, end: &Value, budget: &Budget<'_>) -> Res
         unreachable!("float endpoints handled above")
     };
     let count = (i128::from(x) - i128::from(y)).unsigned_abs() + 1;
+    check_range_count(count, budget, |c| too_large(&a, &b, c))?;
+    // even with every limit lifted, PHP's own maximum array size applies
     if count > PHP_MAX_SIZE {
         return Err(too_large(&a, &b, count));
     }
-    check_range_count(count, budget, |c| too_large(&a, &b, c))?;
     let mut out = Array::new();
     if x <= y {
         for i in x..=y {
@@ -1045,6 +1047,14 @@ pub(crate) fn js_range_with(start: &Value, end: &Value, budget: &Budget<'_>) -> 
             MAX_RANGE_LENGTH
         ))
     })?;
+    // no host limit can lift the absolute cap: 2^30 elements, like PHP's maximum array size
+    if count > 1_073_741_824 {
+        return Err(Error::Value(format!(
+            "range(): The range would have {} elements, the maximum is {}.",
+            js_number_to_string(length),
+            1_073_741_824u64
+        )));
+    }
     let step = if first <= last { 1.0 } else { -1.0 };
     let mut out = Array::new();
     for i in 0..length as u64 {

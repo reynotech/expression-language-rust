@@ -27,6 +27,7 @@
     clippy::format_in_format_args
 )]
 
+pub mod analysis;
 pub mod cache;
 pub mod clock;
 pub mod compiled;
@@ -43,16 +44,20 @@ pub mod node;
 pub mod ops;
 pub mod parser;
 pub mod policy;
+pub mod prepared;
 pub mod providers;
 pub mod serialized;
+pub mod span;
 pub mod token;
 pub mod value;
+pub mod visitor;
 
 mod evaluate;
 mod js;
 mod jsops;
 mod pcre;
 
+pub use analysis::Analysis;
 pub use cache::{ArrayCache, ExpressionCache};
 pub use compiled::{CompiledExpression, CompiledExpressionLanguage, CompiledExpressions};
 pub use compiler::Compiler;
@@ -70,9 +75,12 @@ pub use limits::{
 pub use node::{ArrayNode, ConstantNode, GetAttrNode, GetAttrType, Node};
 pub use parser::{Name, Parser, IGNORE_UNKNOWN_FUNCTIONS, IGNORE_UNKNOWN_VARIABLES};
 pub use policy::{AccessKind, AccessPolicy};
+pub use prepared::PreparedExpression;
 pub use serialized::SerializedParsedExpression;
+pub use span::{Span, SpanMap};
 pub use token::{Token, TokenStream, TokenType, TokenValue};
 pub use value::{Array, DynObject, Key, Object, Value, Values};
+pub use visitor::{Flow, NodeContext, Visitor};
 
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]

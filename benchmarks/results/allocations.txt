@@ -1,0 +1,232 @@
+allocator events per call, averaged over 1000 calls (release build)
+(`allocs` = alloc + alloc_zeroed, `reallocs` listed apart, `bytes` = requested bytes incl. realloc targets)
+
+path                                         case                      allocs  reallocs       bytes
+lex                                          tiny_literal                 3.0       0.0         176
+parse tokens (incl. token clone)             tiny_literal                 2.0       0.0          81
+clone tokens                                 tiny_literal                 2.0       0.0          81
+cold parse (lex+parse, no cache)             tiny_literal                 3.0       0.0         176
+parse, cache hit                             tiny_literal                 9.0       7.0         280
+Node::evaluate (prepared tree)               tiny_literal                 0.0       0.0           0
+evaluate_nodes (prepared tree)               tiny_literal                 0.0       0.0           0
+evaluate(&ParsedExpression)                  tiny_literal                 0.0       0.0           0
+evaluate(&str) end-to-end                    tiny_literal                 9.0       7.0         280
+compile (PHP), cache hit                     tiny_literal                12.0       7.0         308
+lex                                          arith_small                  9.0       2.0         525
+parse tokens (incl. token clone)             arith_small                 33.0       0.0        1072
+clone tokens                                 arith_small                  7.0       0.0         338
+cold parse (lex+parse, no cache)             arith_small                 35.0       2.0        1259
+parse, cache hit                             arith_small                 25.0      17.0         630
+Node::evaluate (prepared tree)               arith_small                  0.0       0.0           0
+evaluate_nodes (prepared tree)               arith_small                  0.0       0.0           0
+evaluate(&ParsedExpression)                  arith_small                  3.0       0.0         194
+evaluate(&str) end-to-end                    arith_small                 28.0      17.0         824
+compile (PHP), cache hit                     arith_small                 29.0      19.0         745
+lex                                          ternary                     11.0       3.0         568
+parse tokens (incl. token clone)             ternary                     31.0       0.0        1043
+clone tokens                                 ternary                      8.0       0.0         365
+cold parse (lex+parse, no cache)             ternary                     34.0       3.0        1246
+parse, cache hit                             ternary                     27.0      22.0         846
+Node::evaluate (prepared tree)               ternary                      1.0       0.0           3
+evaluate_nodes (prepared tree)               ternary                      1.0       0.0           3
+evaluate(&ParsedExpression)                  ternary                      3.0       0.0         200
+evaluate(&str) end-to-end                    ternary                     30.0      22.0        1046
+compile (PHP), cache hit                     ternary                     34.0      27.0        1061
+lex                                          concat                      11.0       3.0         552
+parse tokens (incl. token clone)             concat                      41.0       0.0        1126
+clone tokens                                 concat                       9.0       0.0         358
+cold parse (lex+parse, no cache)             concat                      43.0       3.0        1320
+parse, cache hit                             concat                      29.0      22.0         916
+Node::evaluate (prepared tree)               concat                      10.0       3.0          86
+evaluate_nodes (prepared tree)               concat                      10.0       3.0          86
+evaluate(&ParsedExpression)                  concat                      13.0       3.0         287
+evaluate(&str) end-to-end                    concat                      42.0      25.0        1203
+compile (PHP), cache hit                     concat                      35.0      24.0        1018
+lex                                          matches                      6.0       2.0         304
+parse tokens (incl. token clone)             matches                     19.0       0.0         729
+clone tokens                                 matches                      5.0       0.0         243
+cold parse (lex+parse, no cache)             matches                     20.0       2.0         790
+parse, cache hit                             matches                     31.0      24.0        1059
+Node::evaluate (prepared tree)               matches                      4.0       0.0         102
+evaluate_nodes (prepared tree)               matches                      4.0       0.0         102
+evaluate(&ParsedExpression)                  matches                      7.0       0.0         300
+evaluate(&str) end-to-end                    matches                     38.0      24.0        1359
+compile (PHP), cache hit                     matches                     36.0      27.0        2485
+lex                                          in_array                    15.0       4.0        1289
+parse tokens (incl. token clone)             in_array                    37.0       0.0        1605
+clone tokens                                 in_array                    11.0       0.0         462
+cold parse (lex+parse, no cache)             in_array                    41.0       4.0        2432
+parse, cache hit                             in_array                    28.0      23.0         900
+Node::evaluate (prepared tree)               in_array                     6.0       0.0         402
+evaluate_nodes (prepared tree)               in_array                     6.0       0.0         402
+evaluate(&ParsedExpression)                  in_array                     8.0       0.0         598
+evaluate(&str) end-to-end                    in_array                    36.0      23.0        1498
+compile (PHP), cache hit                     in_array                    39.0      29.0        1217
+lex                                          hash_index                  17.0       4.0        1270
+parse tokens (incl. token clone)             hash_index                  47.0       0.0        1552
+clone tokens                                 hash_index                  13.0       0.0         534
+cold parse (lex+parse, no cache)             hash_index                  51.0       4.0        2288
+parse, cache hit                             hash_index                  32.0      25.0         994
+Node::evaluate (prepared tree)               hash_index                  10.0       2.0          61
+evaluate_nodes (prepared tree)               hash_index                  10.0       2.0          61
+evaluate(&ParsedExpression)                  hash_index                  13.0       2.0         260
+evaluate(&str) end-to-end                    hash_index                  45.0      27.0        1254
+compile (PHP), cache hit                     hash_index                  42.0      30.0        1201
+lex                                          rule_complex                44.0       6.0        5331
+parse tokens (incl. token clone)             rule_complex               138.0       0.0        4686
+clone tokens                                 rule_complex                35.0       0.0        1626
+cold parse (lex+parse, no cache)             rule_complex               147.0       6.0        8391
+parse, cache hit                             rule_complex                75.0      60.0        2485
+Node::evaluate (prepared tree)               rule_complex                10.0       0.0         408
+evaluate_nodes (prepared tree)               rule_complex                10.0       0.0         408
+evaluate(&ParsedExpression)                  rule_complex                17.0       0.0         725
+evaluate(&str) end-to-end                    rule_complex                92.0      60.0        3210
+compile (PHP), cache hit                     rule_complex                97.0      69.0        3341
+lex                                          deep_nested                164.0      12.0       23172
+parse tokens (incl. token clone)             deep_nested                449.0       0.0       14314
+clone tokens                                 deep_nested                123.0       0.0        6842
+cold parse (lex+parse, no cache)             deep_nested                490.0      12.0       30644
+parse, cache hit                             deep_nested                214.0     210.0        5799
+Node::evaluate (prepared tree)               deep_nested                  0.0       0.0           0
+evaluate_nodes (prepared tree)               deep_nested                  0.0       0.0           0
+evaluate(&ParsedExpression)                  deep_nested                  2.0       0.0         193
+evaluate(&str) end-to-end                    deep_nested                216.0     210.0        5992
+compile (PHP), cache hit                     deep_nested                256.0     215.0        7305
+lex                                          large_sum                  502.0       9.0       44185
+parse tokens (incl. token clone)             large_sum                 1841.0      22.0       60479
+clone tokens                                 large_sum                  381.0       0.0       21562
+cold parse (lex+parse, no cache)             large_sum                 1962.0      31.0       83102
+parse, cache hit                             large_sum                  680.0     670.0       21537
+Node::evaluate (prepared tree)               large_sum                    0.0       0.0           0
+evaluate_nodes (prepared tree)               large_sum                    0.0       0.0           0
+evaluate(&ParsedExpression)                  large_sum                    5.0       0.0         202
+evaluate(&str) end-to-end                    large_sum                  685.0     670.0       21739
+compile (PHP), cache hit                     large_sum                  822.0     678.0       29786
+10k-array variable, evaluate_nodes           count(big) x1                3.0       0.0     1753176
+10k-array variable, evaluate_nodes           count(big) x5               15.0       0.0     8765880
+10k-array variable, evaluate_nodes           big[5000]                    0.0       0.0           0
+10k-array variable, evaluate_nodes           big[1..5]                    0.0       0.0           0
+10k-array variable, evaluate_nodes           9999 in big                  2.0       0.0     1753096
+objects/functions, evaluate_nodes            user.name                    2.0       0.0           7
+objects/functions, evaluate_nodes            user.address.city            3.0       0.0          18
+objects/functions, evaluate_nodes            user.greet('x')              4.0       0.0          92
+objects/functions, evaluate_nodes            double(a)                    1.0       0.0          80
+objects/functions, evaluate_nodes            double(double(double(a)))       3.0       0.0         240
+objects/functions, evaluate_nodes            max(a, 1)                    2.0       0.0         176
+untrusted limits, evaluate_nodes             rule_complex                26.0       0.0         536
+ExpressionLanguage::new()                    -                           35.0       1.0        3673
+
+csv:path,case,allocs,reallocs,bytes
+csv:lex,tiny_literal,3.00,0.00,176
+csv:parse tokens (incl. token clone),tiny_literal,2.00,0.00,81
+csv:clone tokens,tiny_literal,2.00,0.00,81
+csv:cold parse (lex+parse, no cache),tiny_literal,3.00,0.00,176
+csv:parse, cache hit,tiny_literal,9.00,7.00,280
+csv:Node::evaluate (prepared tree),tiny_literal,0.00,0.00,0
+csv:evaluate_nodes (prepared tree),tiny_literal,0.00,0.00,0
+csv:evaluate(&ParsedExpression),tiny_literal,0.00,0.00,0
+csv:evaluate(&str) end-to-end,tiny_literal,9.00,7.00,280
+csv:compile (PHP), cache hit,tiny_literal,12.00,7.00,308
+csv:lex,arith_small,9.00,2.00,525
+csv:parse tokens (incl. token clone),arith_small,33.00,0.00,1072
+csv:clone tokens,arith_small,7.00,0.00,338
+csv:cold parse (lex+parse, no cache),arith_small,35.00,2.00,1259
+csv:parse, cache hit,arith_small,25.00,17.00,630
+csv:Node::evaluate (prepared tree),arith_small,0.00,0.00,0
+csv:evaluate_nodes (prepared tree),arith_small,0.00,0.00,0
+csv:evaluate(&ParsedExpression),arith_small,3.00,0.00,194
+csv:evaluate(&str) end-to-end,arith_small,28.00,17.00,824
+csv:compile (PHP), cache hit,arith_small,29.00,19.00,745
+csv:lex,ternary,11.00,3.00,568
+csv:parse tokens (incl. token clone),ternary,31.00,0.00,1043
+csv:clone tokens,ternary,8.00,0.00,365
+csv:cold parse (lex+parse, no cache),ternary,34.00,3.00,1246
+csv:parse, cache hit,ternary,27.00,22.00,846
+csv:Node::evaluate (prepared tree),ternary,1.00,0.00,3
+csv:evaluate_nodes (prepared tree),ternary,1.00,0.00,3
+csv:evaluate(&ParsedExpression),ternary,3.00,0.00,200
+csv:evaluate(&str) end-to-end,ternary,30.00,22.00,1046
+csv:compile (PHP), cache hit,ternary,34.00,27.00,1061
+csv:lex,concat,11.00,3.00,552
+csv:parse tokens (incl. token clone),concat,41.00,0.00,1126
+csv:clone tokens,concat,9.00,0.00,358
+csv:cold parse (lex+parse, no cache),concat,43.00,3.00,1320
+csv:parse, cache hit,concat,29.00,22.00,916
+csv:Node::evaluate (prepared tree),concat,10.00,3.00,86
+csv:evaluate_nodes (prepared tree),concat,10.00,3.00,86
+csv:evaluate(&ParsedExpression),concat,13.00,3.00,287
+csv:evaluate(&str) end-to-end,concat,42.00,25.00,1203
+csv:compile (PHP), cache hit,concat,35.00,24.00,1018
+csv:lex,matches,6.00,2.00,304
+csv:parse tokens (incl. token clone),matches,19.00,0.00,729
+csv:clone tokens,matches,5.00,0.00,243
+csv:cold parse (lex+parse, no cache),matches,20.00,2.00,790
+csv:parse, cache hit,matches,31.00,24.00,1059
+csv:Node::evaluate (prepared tree),matches,4.00,0.00,102
+csv:evaluate_nodes (prepared tree),matches,4.00,0.00,102
+csv:evaluate(&ParsedExpression),matches,7.00,0.00,300
+csv:evaluate(&str) end-to-end,matches,38.00,24.00,1359
+csv:compile (PHP), cache hit,matches,36.00,27.00,2485
+csv:lex,in_array,15.00,4.00,1289
+csv:parse tokens (incl. token clone),in_array,37.00,0.00,1605
+csv:clone tokens,in_array,11.00,0.00,462
+csv:cold parse (lex+parse, no cache),in_array,41.00,4.00,2432
+csv:parse, cache hit,in_array,28.00,23.00,900
+csv:Node::evaluate (prepared tree),in_array,6.00,0.00,402
+csv:evaluate_nodes (prepared tree),in_array,6.00,0.00,402
+csv:evaluate(&ParsedExpression),in_array,8.00,0.00,598
+csv:evaluate(&str) end-to-end,in_array,36.00,23.00,1498
+csv:compile (PHP), cache hit,in_array,39.00,29.00,1217
+csv:lex,hash_index,17.00,4.00,1270
+csv:parse tokens (incl. token clone),hash_index,47.00,0.00,1552
+csv:clone tokens,hash_index,13.00,0.00,534
+csv:cold parse (lex+parse, no cache),hash_index,51.00,4.00,2288
+csv:parse, cache hit,hash_index,32.00,25.00,994
+csv:Node::evaluate (prepared tree),hash_index,10.00,2.00,61
+csv:evaluate_nodes (prepared tree),hash_index,10.00,2.00,61
+csv:evaluate(&ParsedExpression),hash_index,13.00,2.00,260
+csv:evaluate(&str) end-to-end,hash_index,45.00,27.00,1254
+csv:compile (PHP), cache hit,hash_index,42.00,30.00,1201
+csv:lex,rule_complex,44.00,6.00,5331
+csv:parse tokens (incl. token clone),rule_complex,138.00,0.00,4686
+csv:clone tokens,rule_complex,35.00,0.00,1626
+csv:cold parse (lex+parse, no cache),rule_complex,147.00,6.00,8391
+csv:parse, cache hit,rule_complex,75.00,60.00,2485
+csv:Node::evaluate (prepared tree),rule_complex,10.00,0.00,408
+csv:evaluate_nodes (prepared tree),rule_complex,10.00,0.00,408
+csv:evaluate(&ParsedExpression),rule_complex,17.00,0.00,725
+csv:evaluate(&str) end-to-end,rule_complex,92.00,60.00,3210
+csv:compile (PHP), cache hit,rule_complex,97.00,69.00,3341
+csv:lex,deep_nested,164.00,12.00,23172
+csv:parse tokens (incl. token clone),deep_nested,449.00,0.00,14314
+csv:clone tokens,deep_nested,123.00,0.00,6842
+csv:cold parse (lex+parse, no cache),deep_nested,490.00,12.00,30644
+csv:parse, cache hit,deep_nested,214.00,210.00,5799
+csv:Node::evaluate (prepared tree),deep_nested,0.00,0.00,0
+csv:evaluate_nodes (prepared tree),deep_nested,0.00,0.00,0
+csv:evaluate(&ParsedExpression),deep_nested,2.00,0.00,193
+csv:evaluate(&str) end-to-end,deep_nested,216.00,210.00,5992
+csv:compile (PHP), cache hit,deep_nested,256.00,215.00,7305
+csv:lex,large_sum,502.00,9.00,44185
+csv:parse tokens (incl. token clone),large_sum,1841.00,22.00,60479
+csv:clone tokens,large_sum,381.00,0.00,21562
+csv:cold parse (lex+parse, no cache),large_sum,1962.00,31.00,83102
+csv:parse, cache hit,large_sum,680.00,670.00,21537
+csv:Node::evaluate (prepared tree),large_sum,0.00,0.00,0
+csv:evaluate_nodes (prepared tree),large_sum,0.00,0.00,0
+csv:evaluate(&ParsedExpression),large_sum,5.00,0.00,202
+csv:evaluate(&str) end-to-end,large_sum,685.00,670.00,21739
+csv:compile (PHP), cache hit,large_sum,822.00,678.00,29786
+csv:10k-array variable, evaluate_nodes,count(big) x1,3.00,0.00,1753176
+csv:10k-array variable, evaluate_nodes,count(big) x5,15.00,0.00,8765880
+csv:10k-array variable, evaluate_nodes,big[5000],0.00,0.00,0
+csv:10k-array variable, evaluate_nodes,big[1..5],0.00,0.00,0
+csv:10k-array variable, evaluate_nodes,9999 in big,2.00,0.00,1753096
+csv:objects/functions, evaluate_nodes,user.name,2.00,0.00,7
+csv:objects/functions, evaluate_nodes,user.address.city,3.00,0.00,18
+csv:objects/functions, evaluate_nodes,user.greet('x'),4.00,0.00,92
+csv:objects/functions, evaluate_nodes,double(a),1.00,0.00,80
+csv:objects/functions, evaluate_nodes,double(double(double(a))),3.00,0.00,240
+csv:objects/functions, evaluate_nodes,max(a, 1),2.00,0.00,176
+csv:untrusted limits, evaluate_nodes,rule_complex,26.00,0.00,536
+csv:ExpressionLanguage::new(),-,35.00,1.00,3673

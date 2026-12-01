@@ -1,0 +1,196 @@
+{
+  "impl": "typescript-expression-language",
+  "node": "v24.13.1",
+  "v8": "13.6.233.17-node.40",
+  "results": {
+    "tiny_literal": {
+      "lex": 102.5,
+      "lex_parse": 188.6,
+      "cold": 867.9,
+      "cached": 344.5,
+      "node": 4.3,
+      "evaluate": 385.8,
+      "plain_js": 8.6
+    },
+    "tiny_var": {
+      "lex": 195,
+      "lex_parse": 297.9,
+      "cold": 986.7,
+      "cached": 409.5,
+      "node": 5.8,
+      "evaluate": 404.4,
+      "plain_js": 10.2
+    },
+    "arith_small": {
+      "lex": 1200.2,
+      "lex_parse": 1914.9,
+      "cold": 2983.9,
+      "cached": 750.6,
+      "node": 71.5,
+      "evaluate": 804.7,
+      "plain_js": 11.6
+    },
+    "arith_mixed": {
+      "lex": 3666.3,
+      "lex_parse": 5382.5,
+      "cold": 7133.4,
+      "cached": 1255.7,
+      "node": 189.7,
+      "evaluate": 1458.2,
+      "plain_js": null
+    },
+    "cmp_logic": {
+      "lex": 1507.2,
+      "lex_parse": 2542.2,
+      "cold": 3790.1,
+      "cached": 868.8,
+      "node": 97.9,
+      "evaluate": 1003.2,
+      "plain_js": 12.4
+    },
+    "ternary": {
+      "lex": 1163.2,
+      "lex_parse": 1670.7,
+      "cold": 2726.7,
+      "cached": 724.9,
+      "node": 29,
+      "evaluate": 751.6,
+      "plain_js": 11
+    },
+    "null_coalesce": {
+      "lex": 600,
+      "lex_parse": 953.4,
+      "cold": 1864.5,
+      "cached": 584.4,
+      "node": 28.9,
+      "evaluate": 633.7,
+      "plain_js": 11.8
+    },
+    "concat": {
+      "lex": 1225,
+      "lex_parse": 2040.3,
+      "cold": 3155.9,
+      "cached": 936.3,
+      "node": 117.3,
+      "evaluate": 1032.6,
+      "plain_js": null
+    },
+    "contains": {
+      "lex": 500,
+      "lex_parse": 836.1,
+      "cold": 1692.6,
+      "cached": 593.4,
+      "node": 48.9,
+      "evaluate": 660.1,
+      "plain_js": null
+    },
+    "starts_with": {
+      "lex": 493.5,
+      "lex_parse": 828.2,
+      "cold": 1746.8,
+      "cached": 641.6,
+      "node": 40.2,
+      "evaluate": 659.1,
+      "plain_js": null
+    },
+    "matches": {
+      "lex": 725.7,
+      "lex_parse": 1017.7,
+      "cold": 2183.2,
+      "cached": 851.3,
+      "node": 244,
+      "evaluate": 1102.4,
+      "plain_js": 209.3
+    },
+    "in_array": {
+      "lex": 1258.6,
+      "lex_parse": 2145.5,
+      "cold": 3309.1,
+      "cached": 795.1,
+      "node": 426.6,
+      "evaluate": 1211.3,
+      "plain_js": null
+    },
+    "range_in": {
+      "lex": 687.1,
+      "lex_parse": 1185.2,
+      "cold": 1928.1,
+      "cached": 447.3,
+      "node": 3093.7,
+      "evaluate": 3620.9,
+      "plain_js": null
+    },
+    "array_literal": {
+      "lex": 2336.2,
+      "lex_parse": 3905.2,
+      "cold": 5026.5,
+      "cached": 690.7,
+      "node": 615.9,
+      "evaluate": 1301.7,
+      "plain_js": 14.1
+    },
+    "hash_literal": {
+      "lex": 2688.7,
+      "lex_parse": 3864.1,
+      "cold": 5031.8,
+      "cached": 819.5,
+      "node": 1035.3,
+      "evaluate": 1928.3,
+      "plain_js": 12.9
+    },
+    "index": {
+      "lex": 961.7,
+      "lex_parse": 1802.8,
+      "cold": 2660.3,
+      "cached": 526.6,
+      "node": 62.7,
+      "evaluate": 642.9,
+      "plain_js": 13.2
+    },
+    "hash_index": {
+      "lex": 1837.3,
+      "lex_parse": 2462.8,
+      "cold": 3590.9,
+      "cached": 886.9,
+      "node": 119,
+      "evaluate": 1015.1,
+      "plain_js": null
+    },
+    "min_max": {
+      "lex": 2391.8,
+      "lex_parse": 3790.1,
+      "cold": 4953.5,
+      "cached": 826.9,
+      "node": 316,
+      "evaluate": 1180.7,
+      "plain_js": null
+    },
+    "rule_complex": {
+      "lex": 4199.1,
+      "lex_parse": 7823.1,
+      "cold": 10374.9,
+      "cached": 2001.1,
+      "node": 593.6,
+      "evaluate": 2545.9,
+      "plain_js": null
+    },
+    "deep_nested": {
+      "lex": 13857.8,
+      "lex_parse": 22741.7,
+      "cold": 27511.4,
+      "cached": 4202.5,
+      "node": 1270.7,
+      "evaluate": 5433.7,
+      "plain_js": 9.9
+    },
+    "large_sum": {
+      "lex": 70894.7,
+      "lex_parse": 155856.8,
+      "cold": 169365.7,
+      "cached": 11076,
+      "node": 6079.6,
+      "evaluate": 17594.9,
+      "plain_js": 34.5
+    }
+  }
+}

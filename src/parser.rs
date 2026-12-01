@@ -6,6 +6,7 @@ use crate::function::{Dialect, Functions};
 use crate::limits::{exceeded, tree_stats, ExecutionLimits, LimitKind, MAX_PARSE_NESTING};
 use crate::node::{ArrayNode, GetAttrType, Node};
 use crate::policy::AccessPolicy;
+use crate::span::{Entry, SpanMap};
 use crate::token::{Token, TokenStream, TokenType, TokenValue};
 use crate::value::Value;
 
@@ -216,6 +217,77 @@ impl Parser {
         names: &[Name],
         flags: u32,
     ) -> Result<(Node, Variables)> {
+        self.parse_stream_inner(stream, names, flags, None)
+            .map(|(node, variables, _)| (node, variables))
+    }
+
+    /// Like [`parse`](Self::parse), also returning the [`SpanMap`]: where every
+    /// node comes from in the source. Nothing about the tree changes.
+    ///
+    /// The stream must come from
+    /// [`Lexer::tokenize_with_spans`](crate::Lexer::tokenize_with_spans),
+    /// which records the position of each token; any other stream is a
+    /// [`Error::Logic`]. See [`span`](crate::span) for how nodes are indexed
+    /// and what a span covers.
+    ///
+    /// ```
+    /// use expression_language::{Lexer, Parser, IGNORE_UNKNOWN_FUNCTIONS, IGNORE_UNKNOWN_VARIABLES};
+    ///
+    /// let source = "price * qty";
+    /// let stream = Lexer::new().tokenize_with_spans(source)?;
+    /// let flags = IGNORE_UNKNOWN_VARIABLES | IGNORE_UNKNOWN_FUNCTIONS;
+    /// let (node, spans) = Parser::default().parse_with_spans(stream, &[], flags)?;
+    /// assert_eq!(node.dump(), "(price * qty)");
+    /// // node 0 is the product, 1 is `price`, 2 is `qty`
+    /// assert_eq!(spans.get(2).unwrap().slice(source), "qty");
+    /// assert_eq!(spans.head(0).unwrap().slice(source), "*");
+    /// # Ok::<(), expression_language::Error>(())
+    /// ```
+    pub fn parse_with_spans(
+        &self,
+        stream: TokenStream,
+        names: &[Name],
+        flags: u32,
+    ) -> Result<(Node, SpanMap)> {
+        self.parse_with_variables_and_spans(stream, names, flags)
+            .map(|(node, _, spans)| (node, spans))
+    }
+
+    /// [`parse_with_spans`](Self::parse_with_spans) that also returns the
+    /// variables, like [`parse_with_variables`](Self::parse_with_variables).
+    pub fn parse_with_variables_and_spans(
+        &self,
+        mut stream: TokenStream,
+        names: &[Name],
+        flags: u32,
+    ) -> Result<(Node, Variables, SpanMap)> {
+        let Some(ranges) = stream.token_ranges().map(<[(usize, usize)]>::to_vec) else {
+            return Err(Error::Logic(
+                "Parser::parse_with_spans() needs a token stream from Lexer::tokenize_with_spans()."
+                    .into(),
+            ));
+        };
+        let recorder = Recorder {
+            ranges,
+            entries: Vec::new(),
+        };
+        let (node, variables, recorder) =
+            self.parse_stream_inner(&mut stream, names, flags, Some(recorder))?;
+        let entries = recorder.map(|r| r.entries).unwrap_or_default();
+        let spans =
+            SpanMap::from_post_order(entries, &node, stream.expression()).ok_or_else(|| {
+                Error::Logic("The parser recorded an inconsistent span table.".into())
+            })?;
+        Ok((node, variables, spans))
+    }
+
+    fn parse_stream_inner(
+        &self,
+        stream: &mut TokenStream,
+        names: &[Name],
+        flags: u32,
+        recorder: Option<Recorder>,
+    ) -> Result<(Node, Variables, Option<Recorder>)> {
         let mut ctx = Context {
             parser: self,
             stream,
@@ -223,6 +295,7 @@ impl Parser {
             flags,
             nesting_level: 0,
             variables: Variables::new(),
+            recorder,
         };
         let node = ctx.parse_expression(0)?;
         if !ctx.stream.is_eof() {
@@ -250,7 +323,7 @@ impl Parser {
                 return Err(exceeded(LimitKind::MaxAstNodes, max, nodes));
             }
         }
-        Ok((node, ctx.variables))
+        Ok((node, ctx.variables, ctx.recorder))
     }
 
     /// Validates the syntax of an expression without keeping the tree.
@@ -287,6 +360,15 @@ fn unary_operator(op: &str) -> Option<u32> {
     })
 }
 
+/// What a span-recording parse collects: the byte range of each token and the
+/// [`Entry`] of every node created, in creation order. That is the post-order
+/// of the tree: a node is created after its children, which are created in
+/// the order of `Node::children()`.
+struct Recorder {
+    ranges: Vec<(usize, usize)>,
+    entries: Vec<Entry>,
+}
+
 struct Context<'a> {
     parser: &'a Parser,
     stream: &'a mut TokenStream,
@@ -294,6 +376,7 @@ struct Context<'a> {
     flags: u32,
     nesting_level: usize,
     variables: Variables,
+    recorder: Option<Recorder>,
 }
 
 impl Context<'_> {
@@ -313,6 +396,74 @@ impl Context<'_> {
 
     fn cur(&self) -> &Token {
         self.stream.current()
+    }
+
+    /// The index of the current token, to hand to [`mark`](Self::mark) later.
+    fn pos(&self) -> usize {
+        self.stream.position()
+    }
+
+    /// Records the node just created: it spans from the token at `start` to the
+    /// last token consumed, `head` being the token that operates it.
+    fn mark(&mut self, start: usize, head: Option<usize>) {
+        let end = self.stream.position().saturating_sub(1).max(start);
+        if let Some(r) = &mut self.recorder {
+            let head = head.map(|h| r.ranges[h]);
+            r.entries.push(Entry {
+                span: (r.ranges[start].0, r.ranges[end].1),
+                head,
+            });
+        }
+    }
+
+    /// Records the node just created from the single token at `at`.
+    fn mark_token(&mut self, at: usize) {
+        if let Some(r) = &mut self.recorder {
+            r.entries.push(Entry {
+                span: r.ranges[at],
+                head: None,
+            });
+        }
+    }
+
+    /// Records a node that is not in the source: an empty span at `offset`.
+    fn mark_empty_at(&mut self, offset: usize) {
+        if let Some(r) = &mut self.recorder {
+            r.entries.push(Entry {
+                span: (offset, offset),
+                head: None,
+            });
+        }
+    }
+
+    /// Records an empty node at the end of the last token consumed.
+    fn mark_empty_after(&mut self) {
+        let end = self.stream.position().saturating_sub(1);
+        let offset = self.recorder.as_ref().map(|r| r.ranges[end].1);
+        if let Some(offset) = offset {
+            self.mark_empty_at(offset);
+        }
+    }
+
+    /// The number of nodes recorded so far.
+    fn recorded(&self) -> usize {
+        self.recorder.as_ref().map_or(0, |r| r.entries.len())
+    }
+
+    /// Records the implicit integer key of a list element: an empty span at
+    /// the start of the value, placed before the value's own nodes (a key
+    /// precedes its value in `Node::children()`).
+    fn mark_list_key(&mut self, recorded_before_value: usize, value_start: usize) {
+        if let Some(r) = &mut self.recorder {
+            let offset = r.ranges[value_start].0;
+            r.entries.insert(
+                recorded_before_value,
+                Entry {
+                    span: (offset, offset),
+                    head: None,
+                },
+            );
+        }
     }
 
     fn cur_is_punct(&self, p: &str) -> bool {
@@ -389,6 +540,7 @@ impl Context<'_> {
         let nesting_level = self.nesting_level;
         self.enter_nesting_level()?;
 
+        let start = self.pos();
         let mut expr = self.get_primary()?;
         let mut token = self.cur().clone();
         while token.kind == TokenType::Operator {
@@ -404,6 +556,7 @@ impl Context<'_> {
             if left || !self.is_js() {
                 self.enter_nesting_level()?;
             }
+            let operator_at = self.pos();
             self.stream.next()?;
             let next_precedence = if left {
                 op_precedence + 1
@@ -412,12 +565,13 @@ impl Context<'_> {
             };
             let expr1 = self.parse_expression(next_precedence)?;
             expr = Node::binary(token.str_value(), expr, expr1);
+            self.mark(start, Some(operator_at));
             token = self.cur().clone();
         }
 
         if precedence == 0 {
             self.nesting_level = nesting_level + 1;
-            let result = self.parse_conditional_expression(expr);
+            let result = self.parse_conditional_expression(expr, start);
             self.nesting_level = nesting_level;
             return result;
         }
@@ -427,31 +581,37 @@ impl Context<'_> {
 
     fn get_primary(&mut self) -> Result<Node> {
         let token = self.cur().clone();
+        let start = self.pos();
         if token.kind == TokenType::Operator {
             if let Some(precedence) = unary_operator(token.str_value()) {
                 self.stream.next()?;
                 let expr = self.parse_expression(precedence)?;
-                return self.parse_postfix_expression(Node::unary(token.str_value(), expr));
+                let node = Node::unary(token.str_value(), expr);
+                self.mark(start, Some(start));
+                return self.parse_postfix_expression(node, start);
             }
         }
         if token.test(TokenType::Punctuation, Some("(")) {
             self.stream.next()?;
             let expr = self.parse_expression(0)?;
             self.expect_punct(")", Some("An opened parenthesis is not properly closed"))?;
-            return self.parse_postfix_expression(expr);
+            return self.parse_postfix_expression(expr, start);
         }
         self.parse_primary_expression()
     }
 
-    fn parse_conditional_expression(&mut self, mut expr: Node) -> Result<Node> {
+    fn parse_conditional_expression(&mut self, mut expr: Node, start: usize) -> Result<Node> {
         while self.cur_is_punct("??") {
             self.enter_nesting_level()?;
+            let operator_at = self.pos();
             self.stream.next()?;
             let expr2 = self.parse_expression(0)?;
             expr = Node::null_coalesce(expr, expr2);
+            self.mark(start, Some(operator_at));
         }
         while self.cur_is_punct("?") {
             self.enter_nesting_level()?;
+            let operator_at = self.pos();
             self.stream.next()?;
             let (expr2, expr3);
             if !self.cur_is_punct(":") {
@@ -461,6 +621,7 @@ impl Context<'_> {
                     expr3 = self.parse_expression(0)?;
                 } else {
                     expr3 = Node::constant(Value::Null);
+                    self.mark_empty_after();
                 }
                 expr2 = Some(e2);
             } else {
@@ -469,19 +630,30 @@ impl Context<'_> {
                 expr3 = self.parse_expression(0)?;
             }
             expr = Node::conditional(expr, expr2, expr3);
+            self.mark(start, Some(operator_at));
         }
         Ok(expr)
     }
 
     fn parse_primary_expression(&mut self) -> Result<Node> {
         let token = self.cur().clone();
+        let start = self.pos();
         let node = match token.kind {
             TokenType::Name => {
                 self.stream.next()?;
                 match token.str_value() {
-                    "true" | "TRUE" => return Ok(Node::constant(true)),
-                    "false" | "FALSE" => return Ok(Node::constant(false)),
-                    "null" | "NULL" => return Ok(Node::constant(Value::Null)),
+                    "true" | "TRUE" => {
+                        self.mark_token(start);
+                        return Ok(Node::constant(true));
+                    }
+                    "false" | "FALSE" => {
+                        self.mark_token(start);
+                        return Ok(Node::constant(false));
+                    }
+                    "null" | "NULL" => {
+                        self.mark_token(start);
+                        return Ok(Node::constant(Value::Null));
+                    }
                     name => {
                         let next_is_paren =
                             matches!(&self.cur().value, TokenValue::Str(s) if s == "(");
@@ -507,6 +679,7 @@ impl Context<'_> {
                                 handler(message);
                             }
                             let arguments = self.parse_arguments()?;
+                            self.mark(start, Some(start));
                             Node::function(name, arguments)
                         } else {
                             // `$this->variables[$name] ??= next is "??" ? null : cursor`
@@ -519,6 +692,7 @@ impl Context<'_> {
                                 match self.names.iter().find(|n| n.name == name) {
                                     None => {
                                         if self.cur_is_punct("??") {
+                                            self.mark_token(start);
                                             return Ok(Node::NullCoalescedName(name.to_owned()));
                                         }
                                         let proposals: Vec<String> =
@@ -540,6 +714,7 @@ impl Context<'_> {
                             } else {
                                 name.to_owned()
                             };
+                            self.mark_token(start);
                             Node::Name(compiled_name)
                         }
                     }
@@ -547,19 +722,22 @@ impl Context<'_> {
             }
             TokenType::Number | TokenType::String => {
                 self.stream.next()?;
+                self.mark_token(start);
                 return Ok(Node::constant(token_to_value(&token.value)));
             }
             _ => {
-                if token.test(TokenType::Punctuation, Some("[")) {
-                    Node::array(self.parse_array_expression()?)
+                let array = if token.test(TokenType::Punctuation, Some("[")) {
+                    self.parse_array_expression()?
                 } else if token.test(TokenType::Punctuation, Some("{")) {
-                    Node::array(self.parse_hash_expression()?)
+                    self.parse_hash_expression()?
                 } else {
                     return Err(self.unexpected_token(&token));
-                }
+                };
+                self.mark(start, None);
+                Node::array(array)
             }
         };
-        self.parse_postfix_expression(node)
+        self.parse_postfix_expression(node, start)
     }
 
     fn parse_array_expression(&mut self) -> Result<ArrayNode> {
@@ -575,8 +753,10 @@ impl Context<'_> {
                 }
             }
             first = false;
+            let (recorded, value_start) = (self.recorded(), self.pos());
             let value = self.parse_expression(0)?;
             node.add_element(value, None);
+            self.mark_list_key(recorded, value_start);
         }
         self.expect_punct("]", Some("An opened array is not properly closed"))?;
         Ok(node)
@@ -607,7 +787,9 @@ impl Context<'_> {
                 current.kind,
                 TokenType::String | TokenType::Name | TokenType::Number
             ) {
+                let at = self.pos();
                 self.stream.next()?;
+                self.mark_token(at);
                 Node::constant(token_to_value(&current.value))
             } else if current.test(TokenType::Punctuation, Some("(")) {
                 self.parse_expression(0)?
@@ -642,10 +824,11 @@ impl Context<'_> {
         Ok(node)
     }
 
-    fn parse_postfix_expression(&mut self, mut node: Node) -> Result<Node> {
+    fn parse_postfix_expression(&mut self, mut node: Node, start: usize) -> Result<Node> {
         let mut token = self.cur().clone();
         while token.kind == TokenType::Punctuation {
             let value = token.str_value();
+            let access_at = self.pos();
             if value == "." || value == "?." {
                 self.enter_nesting_level()?;
                 let is_null_safe = value == "?.";
@@ -660,7 +843,9 @@ impl Context<'_> {
                     let arg = self.parse_expression(0)?;
                     self.expect(TokenType::Punctuation, Some("]"), None)?;
                     node = Node::get_attr(node, arg, vec![], GetAttrType::Array, true);
+                    self.mark(start, Some(access_at));
                 } else {
+                    let name_at = self.pos();
                     self.stream.next()?;
                     // Operators like "not" and "matches" are valid method or property
                     // names: the lexer sees them as operators first. Only operators that
@@ -674,12 +859,14 @@ impl Context<'_> {
                         return Err(self.err("Expected name.", token.cursor));
                     }
                     let arg = Node::identifier(token.str_value(), is_null_safe);
+                    self.mark_token(name_at);
                     let (kind, arguments) = if self.cur_is_punct("(") {
                         (GetAttrType::Method, self.parse_arguments()?)
                     } else {
                         (GetAttrType::Property, vec![])
                     };
                     node = Node::get_attr(node, arg, arguments, kind, false);
+                    self.mark(start, Some(access_at));
                 }
             } else if value == "[" {
                 self.enter_nesting_level()?;
@@ -687,6 +874,7 @@ impl Context<'_> {
                 let arg = self.parse_expression(0)?;
                 self.expect(TokenType::Punctuation, Some("]"), None)?;
                 node = Node::get_attr(node, arg, vec![], GetAttrType::Array, false);
+                self.mark(start, Some(access_at));
             } else {
                 break;
             }

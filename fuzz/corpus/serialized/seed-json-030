@@ -1,0 +1,1 @@
+{"Binary":{"operator":"+","left":{"Function":{"name":"strlen","arguments":[{"Name":"s"}]}},"right":{"Function":{"name":"abs","arguments":[{"Unary":{"operator":"-","node":{"Constant":{"value":{"Int":3},"is_identifier":false,"is_null_safe":false}}}}]}}}}

@@ -26,9 +26,6 @@ Nothing below is released until it has tests, documentation and (when it touches
 - **AST introspection and static analysis** (`analyze()`), a `Visitor` over `Node`, spans for every node.
 - **Fuzzing** (`cargo-fuzz`: lexer, parser, evaluator, both dialects) and **property tests** (`proptest`:
   dump/parse round-trip, compile determinism, dialect invariants).
-- **WebAssembly** crate (`wasm-bindgen`) in a workspace: `evaluate`, `parse`, `lint`, `compile`, `analyze`,
-  `prepare`, limits, dialect, structured diagnostics. Needs a defined `Value` ⇄ JS mapping (NaN, ±Infinity, -0,
-  BigInt, `undefined`, integer precision) that never loses information silently.
 
 ## P2 — only if P1 shows the need
 
@@ -50,4 +47,9 @@ Nothing below is released until it has tests, documentation and (when it touches
   a trait would add indirection without removing duplication. Revisit when a third dialect (`Strict`) exists.
 - Splitting into a workspace before the WASM crate exists (the move is cheap later and breaking publish layout
   now has no benefit).
+- **WebAssembly / npm package.** Removed from P1: it is worth building only when a concrete consumer exists (for
+  instance a rules screen in a Quasar/Vue app that must evaluate the PHP dialect client-side). The core keeps the door
+  open: it builds for `wasm32-unknown-unknown` (checked in CI) and the clock is injectable. When it is picked up it
+  needs a defined `Value` ⇄ JS mapping (NaN, ±Infinity, -0, BigInt, `undefined`, integer precision) and a separate crate,
+  because JS callbacks are not `Send + Sync` and the core must not be weakened for them.
 - Tokio or any async runtime: cancellation is an `Arc<AtomicBool>` token.

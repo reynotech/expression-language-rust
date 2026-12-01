@@ -1,6 +1,6 @@
 //! The public entry point: [`ExpressionLanguage`].
 
-use crate::cache::{rawurlencode, ArrayCache, ExpressionCache};
+use crate::cache::{ArrayCache, ExpressionCache};
 use crate::compiler::Compiler;
 use crate::constant::Constants;
 use crate::deprecation::{default_handler, DeprecationHandler};
@@ -70,12 +70,13 @@ use std::sync::{Arc, Mutex, OnceLock};
 /// Host-provided functions and [`Object`](crate::Object) implementations are
 /// not sandboxed, see the [`limits`](crate::limits) module.
 pub struct ExpressionLanguage {
-    functions: Functions,
+    // shared with the `PreparedExpression`s made by this instance (copy on write)
+    pub(crate) functions: Arc<Functions>,
     cache: Arc<dyn ExpressionCache>,
     deprecation_handler: DeprecationHandler,
     constants: Constants,
-    limits: ExecutionLimits,
-    policy: AccessPolicy,
+    pub(crate) limits: Arc<ExecutionLimits>,
+    pub(crate) policy: Arc<AccessPolicy>,
     parser: OnceLock<Parser>,
     namespace: OnceLock<String>,
 }
@@ -122,17 +123,17 @@ impl ExpressionLanguage {
         if self.functions.dialect() == dialect {
             return;
         }
-        if self.functions.dialect() == Dialect::Js {
-            self.functions.shift_remove("now");
-            self.functions.shift_remove("isset");
+        let functions = Arc::make_mut(&mut self.functions);
+        if functions.dialect() == Dialect::Js {
+            functions.shift_remove("now");
+            functions.shift_remove("isset");
         }
-        self.functions.set_dialect(dialect);
+        functions.set_dialect(dialect);
         for (index, function) in builtin_functions(&self.constants, dialect)
             .into_iter()
             .enumerate()
         {
-            self.functions
-                .shift_insert(index, function.name().to_owned(), function);
+            functions.shift_insert(index, function.name().to_owned(), function);
         }
     }
 
@@ -161,17 +162,17 @@ impl ExpressionLanguage {
     /// A new instance storing parsed expressions in `cache`, resolving constants in `constants`.
     pub fn with_cache_and_constants(cache: Arc<dyn ExpressionCache>, constants: Constants) -> Self {
         let mut el = ExpressionLanguage {
-            functions: Functions::new(),
+            functions: Arc::new(Functions::new()),
             cache,
             deprecation_handler: default_handler(),
             constants,
-            limits: ExecutionLimits::default(),
-            policy: AccessPolicy::allow_all(),
+            limits: Arc::new(ExecutionLimits::default()),
+            policy: Arc::new(AccessPolicy::allow_all()),
             parser: OnceLock::new(),
             namespace: OnceLock::new(),
         };
         for function in builtin_functions(&el.constants, Dialect::Php) {
-            el.functions.insert(function.name().to_owned(), function);
+            Arc::make_mut(&mut el.functions).insert(function.name().to_owned(), function);
         }
         el
     }
@@ -228,7 +229,7 @@ impl ExpressionLanguage {
         values: &Values,
         token: &CancellationToken,
     ) -> Result<Value> {
-        let mut limits = self.limits.clone();
+        let mut limits = ExecutionLimits::clone(&self.limits);
         limits.cancellation = Some(token.clone());
         self.evaluate_under(expression, values, &limits).0
     }
@@ -316,7 +317,7 @@ impl ExpressionLanguage {
                     .into(),
             ));
         }
-        self.limits = limits;
+        self.limits = Arc::new(limits);
         Ok(())
     }
 
@@ -329,7 +330,7 @@ impl ExpressionLanguage {
                     .into(),
             ));
         }
-        self.policy = policy;
+        self.policy = Arc::new(policy);
         Ok(())
     }
 
@@ -367,7 +368,10 @@ impl ExpressionLanguage {
         if flags != 0 {
             key.push_str(&format!("//{}", flags));
         }
-        let key = rawurlencode(&format!("{}|{}", self.cache_namespace(), key));
+        // The key is an opaque string. Percent-encoding it (PSR-6 reserved
+        // characters) is the job of a cache adapter that needs it: doing it
+        // here cost 60-80% of a cache-hit `evaluate()` (see benchmarks/RESULTS.md).
+        let key = format!("{}|{}", self.cache_namespace(), key);
 
         if let Some(hit) = self.cache.get(&key) {
             return Ok(hit);
@@ -420,7 +424,7 @@ impl ExpressionLanguage {
                     .into(),
             ));
         }
-        self.functions.insert(function.name().to_owned(), function);
+        Arc::make_mut(&mut self.functions).insert(function.name().to_owned(), function);
         Ok(())
     }
 
@@ -633,8 +637,8 @@ impl ExpressionLanguageBuilder {
         if let Some(handler) = self.deprecation_handler {
             el.deprecation_handler = handler;
         }
-        el.limits = self.limits;
-        el.policy = self.policy;
+        el.limits = Arc::new(self.limits);
+        el.policy = Arc::new(self.policy);
         for function in self.functions {
             el.add_function(function)?;
         }

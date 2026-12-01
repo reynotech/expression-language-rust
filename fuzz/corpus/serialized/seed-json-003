@@ -1,0 +1,1 @@
+{"Binary":{"operator":"+","left":{"Name":"a"},"right":{"Binary":{"operator":"*","left":{"Name":"b"},"right":{"Name":"c"}}}}}

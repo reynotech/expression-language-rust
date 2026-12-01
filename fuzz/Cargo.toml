@@ -1,0 +1,67 @@
+[package]
+name = "expression-language-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "cargo-fuzz targets for expression-language (not part of the published crate)"
+
+[package.metadata]
+cargo-fuzz = true
+
+[features]
+default = ["serde"]
+# the `serialized` target needs the serde feature of the crate
+serde = ["expression-language/serde"]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+expression-language = { path = ".." }
+
+# Not a member of any workspace: `cargo test` in the crate root never builds this.
+[workspace]
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "lexer"
+path = "fuzz_targets/lexer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parser"
+path = "fuzz_targets/parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "evaluate"
+path = "fuzz_targets/evaluate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "compile"
+path = "fuzz_targets/compile.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "roundtrip"
+path = "fuzz_targets/roundtrip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "serialized"
+path = "fuzz_targets/serialized.rs"
+required-features = ["serde"]
+test = false
+doc = false
+bench = false

@@ -29,6 +29,7 @@ use crate::function::{ExpressionFunction, ExpressionFunctionProvider, Functions}
 use crate::lexer::Lexer;
 use crate::node::{var_export_string, Node};
 use crate::parser::{Name, Parser, Variables, IGNORE_UNKNOWN_VARIABLES};
+use crate::prepared::PreparedExpression;
 use crate::value::{Key, Value, Values};
 use crate::ExpressionLanguage;
 use indexmap::{IndexMap, IndexSet};
@@ -253,6 +254,44 @@ impl CompiledExpressionLanguage {
             }
         }
         Ok(())
+    }
+
+    /// Prepares an expression, see [`ExpressionLanguage::prepare`]. A
+    /// pre-registered expression is not parsed: its stored nodes are wrapped
+    /// and the declared `names` are checked against the variables recorded
+    /// for it (as [`lint`](Self::lint) does), so the error for an undeclared
+    /// variable is the same. One difference: the stored nodes were built
+    /// without knowing the valid names, so `x ?? 1` with `x` undeclared reads
+    /// `x` from the values at evaluation (like
+    /// [`evaluate`](Self::evaluate) does) instead of being `null` for good.
+    ///
+    /// ```
+    /// use expression_language::compiled::CompiledExpressionLanguage;
+    /// use expression_language::{ExpressionLanguage, Name, Value, Values};
+    ///
+    /// let precompiler = CompiledExpressionLanguage::new(ExpressionLanguage::new());
+    /// let compiled = precompiler.precompile(["a + 1"]);
+    /// let el = CompiledExpressionLanguage::with_compiled(ExpressionLanguage::new(), compiled);
+    ///
+    /// let rule = el.prepare("a + 1", &[Name::new("a")]).unwrap();
+    /// let values = Values::from_iter([("a".to_owned(), Value::Int(2))]);
+    /// assert_eq!(rule.evaluate(&values).unwrap(), Value::Int(3));
+    /// assert!(el.prepare("a + 1", &[]).is_err());
+    /// ```
+    pub fn prepare(
+        &self,
+        expression: impl ExpressionSource,
+        names: &[Name],
+    ) -> Result<PreparedExpression> {
+        if expression.as_parsed().is_none() {
+            if let Some(compiled) = self.compiled.get(expression.source()) {
+                self.lint(expression.source(), names, 0)?;
+                let parsed =
+                    ParsedExpression::from_arc(expression.source(), compiled.nodes.clone());
+                return self.inner.prepare(parsed, names);
+            }
+        }
+        self.inner.prepare(expression, names)
     }
 
     /// See [`ExpressionLanguage::register`].

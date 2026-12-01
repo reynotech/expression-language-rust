@@ -22,14 +22,47 @@ All notable changes to this project are documented here. The format follows
   fixture is a failure when `EXPRESSION_LANGUAGE_REQUIRE_FIXTURES=1` (set in CI), and a machine-specific path no longer
   leaks into the PHP fixtures.
 
+### Changed
+
+* **Faster cache hits (benchmarks: 1.28 µs → 0.35 µs for `a * 2 + b - 3`).** The parsed-expression cache key is no
+  longer percent-encoded (it dominated 60-80% of a cache-hit `evaluate()`), and `ArrayCache` is an O(1) LRU
+  (it was O(n) per hit). `ArrayCache<K, V>` now requires `K: Clone`. Cache keys are opaque strings: an
+  `ExpressionCache` adapter that needs a restricted alphabet (PSR-6) must encode them itself (`cache::rawurlencode`
+  is public).
+
 ### Added
 
+* **Static analysis and AST introspection** (work without evaluating):
+  * `ExpressionLanguage::analyze(expr) -> Analysis` and `Analysis::of(&Node)`: variables (first-use order, `??` guard),
+    static property and index paths (`order.total`, `items[0].price`, `rows[].id`, null-safe forms), functions, methods
+    (with receiver), operators, literals, `constant()`/`enum()` references, dynamic accesses (`dynamic_dependencies`),
+    tree depth and node count, a documented complexity estimate, and source spans (byte and UTF-16 offsets). Every
+    finding is *definite* or *potential* following the short-circuit semantics of `and`/`or`/`&&`/`||`, `?:`, `??` and
+    `?.` (both dialects). `Serialize`/`Deserialize` behind the `serde` feature, `Display` and `report()`.
+  * `visitor` module: the `Visitor` trait (pre/post-order hooks per node kind, `Flow::{Continue, Skip, Stop}`),
+    `Node::accept`, `Node::walk`, `Node::pre_order`, `Node::node_count`, `Node::depth`, and the rewriting helpers
+    `Node::map`, `Node::transform` and `Node::map_children`.
+  * `span` module (`Span`, `SpanMap`), `Lexer::tokenize_with_spans`, `TokenStream::token_ranges`,
+    `Parser::parse_with_spans` and `Parser::parse_with_variables_and_spans`: a side table with the source span of every
+    node, keyed by pre-order index. `Node` and the existing `parse` functions are unchanged.
 * `#![forbid(unsafe_code)]`, minimum supported Rust version **1.85** (`rust-version`).
 * CI (Linux, Windows, macOS; stable and MSRV; default / no-default / all features; debug and release; clippy,
   rustfmt, docs, `cargo package`, wasm32), a differential-fixtures workflow, and a scheduled quality workflow
   (coverage, mutation testing, `cargo-audit`, `cargo-deny`, Miri).
 * `AUDIT.md`, `ROADMAP.md`, `SECURITY.md`, `CONTRIBUTING.md`.
 * `ExpressionFunction::new_fallible`, `ExpressionFunction::try_compile`.
+* Criterion benchmarks, allocation counting and PHP/Node comparison harness (`benches/`, `benchmarks/`).
+* `proptest` property tests, `cargo-fuzz` targets (`fuzz/`) and a weekly fuzz workflow.
+* **Prepared expressions (audit M2).** `ExpressionLanguage::prepare` / `prepare_with_flags` return a
+  `PreparedExpression` (`prepared` module; cheap `Clone`, `Send + Sync`): the parsed expression, its declared variable
+  names and a snapshot of the functions, limits, access policy and dialect of the instance. `evaluate`,
+  `evaluate_with_report` and `evaluate_with_cancellation` skip the names `Vec`, the cache key and the cache lookup
+  (about 14x faster than `ExpressionLanguage::evaluate` on `a * b + c > 10`); `evaluate_many` and
+  `evaluate_many_parallel` (scoped threads, no new dependency) evaluate a batch of records with one result per
+  record, in order, each with its own budget. `CompiledExpressionLanguage::prepare` wraps the stored nodes of a
+  pre-registered expression. Names are validated at prepare time; a declared variable missing from the values reads
+  as `null`. `ExpressionLanguage` now keeps its functions, limits and policy behind `Arc`s (copy on write; no public
+  API change). Example: `cargo run --release --example prepared_bench`.
 ### Resource limits, cancellation and access policy (audit H2)
 
 Expressions can now be bounded. Nothing changes unless you opt in: the default

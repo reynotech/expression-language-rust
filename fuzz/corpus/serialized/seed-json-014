@@ -1,0 +1,1 @@
+{"GetAttr":{"node":{"Name":"o"},"attribute":{"Constant":{"value":{"String":"m"},"is_identifier":true,"is_null_safe":true}},"arguments":[],"kind":"Method","is_null_coalesce":false,"is_null_safe":false}}

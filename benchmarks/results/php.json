@@ -1,0 +1,176 @@
+{
+    "impl": "symfony\/expression-language",
+    "php": "8.5.0",
+    "opcache": false,
+    "jit": "disable",
+    "results": {
+        "tiny_literal": {
+            "lex": 937.1,
+            "lex_parse": 2637.8,
+            "cold": 9331.2,
+            "cached": 421.3,
+            "node": 201.3,
+            "evaluate": 624.9
+        },
+        "tiny_var": {
+            "lex": 1386.8,
+            "lex_parse": 3684.4,
+            "cold": 13298.9,
+            "cached": 496.5,
+            "node": 216.1,
+            "evaluate": 727.1
+        },
+        "arith_small": {
+            "lex": 5489.6,
+            "lex_parse": 14259.5,
+            "cold": 21832.5,
+            "cached": 599.6,
+            "node": 1518.1,
+            "evaluate": 2099.4
+        },
+        "arith_mixed": {
+            "lex": 16915.3,
+            "lex_parse": 44128.3,
+            "cold": 51010.3,
+            "cached": 591.4,
+            "node": 3711.5,
+            "evaluate": 4310.8
+        },
+        "cmp_logic": {
+            "lex": 7249.3,
+            "lex_parse": 18775.3,
+            "cold": 25778.1,
+            "cached": 672,
+            "node": 1309.1,
+            "evaluate": 1977.9
+        },
+        "ternary": {
+            "lex": 5616.9,
+            "lex_parse": 14116,
+            "cold": 21263.9,
+            "cached": 502.3,
+            "node": 767,
+            "evaluate": 1284.6
+        },
+        "null_coalesce": {
+            "lex": 3187.4,
+            "lex_parse": 8388,
+            "cold": 15594.9,
+            "cached": 582.4,
+            "node": 421.6,
+            "evaluate": 1023.4
+        },
+        "concat": {
+            "lex": 5736.2,
+            "lex_parse": 14411.4,
+            "cold": 21538.8,
+            "cached": 586.6,
+            "node": 1459.2,
+            "evaluate": 2078.7
+        },
+        "contains": {
+            "lex": 2762.3,
+            "lex_parse": 7177.6,
+            "cold": 14068.2,
+            "cached": 492,
+            "node": 513,
+            "evaluate": 1027.8
+        },
+        "starts_with": {
+            "lex": 2801.9,
+            "lex_parse": 7179.7,
+            "cold": 15264.8,
+            "cached": 539.4,
+            "node": 530,
+            "evaluate": 1022.9
+        },
+        "matches": {
+            "lex": 2881.1,
+            "lex_parse": 7326.9,
+            "cold": 14449.8,
+            "cached": 590.6,
+            "node": 812.2,
+            "evaluate": 1418.2
+        },
+        "in_array": {
+            "lex": 6693.2,
+            "lex_parse": 19107.4,
+            "cold": 26861.4,
+            "cached": 499.5,
+            "node": 1555.1,
+            "evaluate": 2072.5
+        },
+        "range_in": {
+            "lex": 3801.5,
+            "lex_parse": 10064.8,
+            "cold": 19146,
+            "cached": 497.4,
+            "node": 987.2,
+            "evaluate": 1487.6
+        },
+        "array_literal": {
+            "lex": 11241.9,
+            "lex_parse": 33413.3,
+            "cold": 41099.8,
+            "cached": 585.7,
+            "node": 2669.9,
+            "evaluate": 3294
+        },
+        "hash_literal": {
+            "lex": 12737.2,
+            "lex_parse": 31781.3,
+            "cold": 40795.1,
+            "cached": 506.7,
+            "node": 2124.7,
+            "evaluate": 2655.3
+        },
+        "index": {
+            "lex": 5886.1,
+            "lex_parse": 15808.2,
+            "cold": 23223.3,
+            "cached": 499.1,
+            "node": 1438.1,
+            "evaluate": 1951.4
+        },
+        "hash_index": {
+            "lex": 7580.2,
+            "lex_parse": 19546.3,
+            "cold": 27025.7,
+            "cached": 586.3,
+            "node": 1923.2,
+            "evaluate": 2561.1
+        },
+        "min_max": {
+            "lex": 11507.6,
+            "lex_parse": 29828.1,
+            "cold": 36846.2,
+            "cached": 577.2,
+            "node": 1606.1,
+            "evaluate": 2222.4
+        },
+        "rule_complex": {
+            "lex": 22950.1,
+            "lex_parse": 61547.6,
+            "cold": 70163.5,
+            "cached": 1013.9,
+            "node": 3198.7,
+            "evaluate": 4206.7
+        },
+        "deep_nested": {
+            "lex": 81703.2,
+            "lex_parse": 221218.3,
+            "cold": 231168.1,
+            "cached": 617.2,
+            "node": 15388.4,
+            "evaluate": 16003
+        },
+        "large_sum": {
+            "lex": 324706.3,
+            "lex_parse": 939441,
+            "cold": 932150.1,
+            "cached": 1388.7,
+            "node": 74445.4,
+            "evaluate": 75855.3
+        }
+    }
+}

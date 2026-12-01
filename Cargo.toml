@@ -8,7 +8,7 @@ license = "MIT"
 repository = "https://github.com/reynotech/expression-language-rust"
 authors = ["ReynoTECH"]
 readme = "README.md"
-exclude = ["tests/fixtures/", "tools/", "JS_WORKLIST.md", ".gitignore"]
+exclude = ["benchmarks/results/", "benchmarks/compare/", "tests/fixtures/", "tools/", "JS_WORKLIST.md", ".gitignore", "fuzz/", ".github/"]
 keywords = ["expression", "symfony", "parser", "evaluator", "rules"]
 categories = ["parsing", "template-engine"]
 
@@ -25,6 +25,36 @@ serde = ["dep:serde", "dep:serde_json"]
 
 [dev-dependencies]
 serde_json = "1"
+# property-based tests (tests/property.rs). proptest 1.12 needs Rust 1.88: Cargo.lock keeps 1.11 so the
+# MSRV job (1.85) builds; update with `CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback cargo update proptest`.
+proptest ={ version = "1", default-features = false, features = ["std"] }
+# Benchmarks only (see benchmarks/README.md). No plotting/rayon: keeps the dev build small.
+criterion = { version = "0.7", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "lexer"
+harness = false
+
+[[bench]]
+name = "parser"
+harness = false
+
+[[bench]]
+name = "evaluate"
+harness = false
+
+[[bench]]
+name = "compile"
+harness = false
+
+[[bench]]
+name = "concurrency"
+harness = false
+
+# Counting allocator, prints a table: not a Criterion bench.
+[[bench]]
+name = "allocations"
+harness = false
 
 [package.metadata.docs.rs]
 all-features = true

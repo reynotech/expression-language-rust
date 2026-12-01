@@ -24,3 +24,18 @@ The differential fixtures (`tests/fixtures/`) are produced by the real implement
 with `tools/regen-fixtures.sh [--check]` (needs PHP ≥ 8.3, Node ≥ 20, python3 and git).
 
 MSRV is **1.85**; raising it is a notable change and goes in the changelog.
+
+## Robustness: property tests and fuzzing
+
+Arbitrary input must never panic, loop forever or use disproportionate memory, and the engine's invariants
+(idempotent `dump()`, deterministic evaluation and compilation, cache namespaces, monotonic limits, serde round
+trips, PHP/JS agreement on integer arithmetic) must hold for generated expressions.
+
+- `cargo test --test property` (add `--features serde` for the serialization properties) runs the `proptest`
+  suite in a few seconds; `PROPTEST_CASES=5000 cargo test --test property` digs deeper. A failing case is shrunk and
+  saved in `tests/property.proptest-regressions`: commit that file together with the fix.
+- `fuzz/` holds the cargo-fuzz targets (nightly): see [`fuzz/README.md`](fuzz/README.md). CI runs them weekly
+  (`.github/workflows/fuzz.yml`). Run the one matching your change for a minute before sending a lexer, parser,
+  evaluator, compiler or serialization change.
+- A crash, hang or property failure becomes a test in `tests/regressions.rs` with the smallest input; while the
+  bug is open it is `#[ignore = "known bug: <ID>"]` (`cargo test --test regressions -- --ignored` lists them).

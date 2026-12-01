@@ -93,6 +93,16 @@ jobs:
           cd target/package/expression-language-*/
           EXPRESSION_LANGUAGE_REQUIRE_FIXTURES=0 cargo test --all-features
 
+  benches:
+    name: benchmarks compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # builds Criterion and the counting-allocator bench without running them
+      - run: cargo bench --no-run --all-features
+
   wasm:
     name: wasm32 build
     runs-on: ubuntu-latest

@@ -66,6 +66,15 @@ impl ArrayNode {
     pub fn pairs(&self) -> &[(Node, Node)] {
         &self.pairs
     }
+
+    /// The same array (and the same next implicit index) with other pairs, to
+    /// rebuild a tree, see [`Node::map`].
+    pub(crate) fn with_pairs(&self, pairs: Vec<(Node, Node)>) -> ArrayNode {
+        ArrayNode {
+            pairs,
+            index: self.index,
+        }
+    }
 }
 
 /// A node of the expression tree.

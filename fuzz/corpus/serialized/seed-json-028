@@ -1,0 +1,1 @@
+{"Binary":{"operator":">>","left":{"Binary":{"operator":"<<","left":{"Name":"a"},"right":{"Constant":{"value":{"Int":2},"is_identifier":false,"is_null_safe":false}}}},"right":{"Constant":{"value":{"Int":1},"is_identifier":false,"is_null_safe":false}}}}

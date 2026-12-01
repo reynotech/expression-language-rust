@@ -1,0 +1,1 @@
+{"GetAttr":{"node":{"Name":"h"},"attribute":{"Constant":{"value":{"String":"k"},"is_identifier":false,"is_null_safe":false}},"arguments":[],"kind":"Array","is_null_coalesce":false,"is_null_safe":true}}

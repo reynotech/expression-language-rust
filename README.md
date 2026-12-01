@@ -32,12 +32,14 @@ assert_eq!(
 | Custom functions (`ExpressionFunction`, `ExpressionFunctionProvider`); built-ins `min`, `max`, `count` | ✅ |
 | `constant()` / `enum()` and `ConstantFunctionProvider` (with a `Constants` registry) | ✅ |
 | Function deprecations (`ExpressionFunction::deprecate`, configurable handler) | ✅ |
+| `prepare()` / `PreparedExpression`: parse once, evaluate many times, `evaluate_many`, `evaluate_many_parallel` | ✅ |
 | Parsed-expression cache (`ExpressionCache`, 1024-entry LRU `ArrayCache`; keys namespaced by dialect and function registry) | ✅ |
 | Execution limits, deterministic budget, cancellation and access policy (`ExecutionLimits`, `AccessPolicy`, `ExpressionLanguage::builder()`) | ✅ |
 | `CompiledExpressionLanguage` (`precompile`, `dump_compiled` → PHP file identical to Symfony's) | ✅ (see notes) |
 | `SerializedParsedExpression` / `ParsedExpression::serialize` | ✅ behind the `serde` feature |
 | Optional providers: `MathProvider`, `StringProvider`, `ArrayProvider`, `DateProvider` | ✅ |
 | `Dialect::Js`: JavaScript semantics and JavaScript `compile()` output | ✅ |
+| Static analysis (`analyze`: variables, property paths, calls, definite vs potential dependencies, source spans), `Visitor`, `Node::map` | ✅ |
 
 ## Usage
 
@@ -145,6 +147,104 @@ Limits cover expression length, tokens, AST depth and size, evaluation depth, op
 sizes, ranges, regex size, cumulative value size and deserialized input; `CancellationToken` lets another thread
 stop an evaluation (no async runtime needed). Host functions and `Object` implementations you register are **not**
 sandboxed.
+
+### Prepared expressions
+
+`ExpressionLanguage::evaluate` rebuilds the variable names and the cache key and looks the parsed expression up on
+every call. To run one expression against many records, prepare it once (about 14x faster on `a * b + c > 10`:
+roughly 110 ns instead of 1.6 us per evaluation, close to calling `Node::evaluate` directly):
+
+```rust
+use expression_language::*;
+
+let el = ExpressionLanguage::builder()
+    .limits(ExecutionLimits::untrusted())
+    .build()?;
+let rule = el.prepare("price * quantity > 100", &[Name::new("price"), Name::new("quantity")])?;
+
+let records: Vec<Values> = (1..=4)
+    .map(|n| Values::from_iter([("price".to_owned(), Value::Int(30)), ("quantity".to_owned(), Value::Int(n))]))
+    .collect();
+assert_eq!(rule.evaluate(&records[3])?, Value::Bool(true));
+
+// one result per record, in order, a failing record does not stop the batch; each record has its own budget
+let results = rule.evaluate_many(&records);
+assert_eq!(results.len(), 4);
+// the same on scoped threads (std only; 0 = available parallelism), same results in the same order
+assert_eq!(rule.evaluate_many_parallel(&records, 4), results);
+# Ok::<(), Error>(())
+```
+
+A `PreparedExpression` is `Clone` (one `Arc`) and `Send + Sync`, and keeps a snapshot of the functions, limits,
+access policy and dialect of the instance that made it. Variable names are declared and validated when preparing:
+an unknown variable is a syntax error then, and a declared variable that is missing from the values reads as `null`
+(where `evaluate` would fail at parse time). Custom functions and objects must be thread-safe for
+`evaluate_many_parallel`. `CompiledExpressionLanguage::prepare` wraps the stored nodes of a pre-registered
+expression. `cargo run --release --example prepared_bench` reproduces the numbers on your machine.
+
+### Static analysis
+
+`ExpressionLanguage::analyze` reports what an expression depends on **without evaluating it**: handy for computed
+fields, dynamic forms, permission engines, dependency graphs, autocompletion and visual editors. It accepts any
+variable and function, in the dialect of the instance:
+
+```rust
+use expression_language::analysis::Certainty;
+use expression_language::ExpressionLanguage;
+
+let el = ExpressionLanguage::new();
+let analysis = el.analyze("order.total > threshold && user.active")?;
+
+assert_eq!(analysis.variable_names(), ["order", "threshold", "user"]);
+assert_eq!(analysis.property_paths(), ["order.total", "user.active"]);
+assert_eq!(analysis.operator_names(), ["&&", ">"]);
+
+// `user.active` sits on the right of `&&`: it is only a *potential* dependency
+assert_eq!(analysis.definite_property_paths(), ["order.total"]);
+assert_eq!(analysis.properties[1].certainty, Certainty::Potential);
+
+// where `user.active` is in the source (byte and UTF-16 offsets)
+let span = analysis.properties[1].occurrences[0].span.unwrap();
+assert_eq!(span.slice("order.total > threshold && user.active"), "user.active");
+assert_eq!((span.start, span.end), (27, 38));
+# Ok::<(), expression_language::Error>(())
+```
+
+An `Analysis` lists the variables (first-use order, and whether `??` guards every use), static property and index
+paths (`items[0].price`, `rows[].id`), functions, methods (with their receiver), operators, literals, the accesses
+that cannot be resolved statically (`items[i]`, `f(x).name`, as `dynamic_dependencies`), the depth and node count
+of the tree and a documented complexity estimate. Dependencies are *definite* or *potential* following the
+short-circuit rules of `and`/`or`, `?:`, `??` and `?.`. With the `serde` feature the result is serializable
+(JSON shape in the `analysis` module docs), and `Display`/`report()` give a human summary.
+
+To write your own analyses, `Node::accept` drives a `Visitor` (pre/post-order hooks per kind of node, with skip
+and stop), `Node::walk` does the same with a closure, and `Node::map`/`Node::transform` build rewritten trees:
+
+```rust
+use expression_language::visitor::{Flow, NodeContext, Visitor};
+use expression_language::{ConstantNode, ExpressionLanguage, Value};
+
+#[derive(Default)]
+struct Strings(Vec<String>);
+
+impl Visitor for Strings {
+    fn visit_constant(&mut self, node: &ConstantNode, _cx: &NodeContext) -> Flow {
+        if let (Value::String(s), false) = (&node.value, node.is_identifier) {
+            self.0.push(s.clone());
+        }
+        Flow::Continue
+    }
+}
+
+let parsed = ExpressionLanguage::new().parse("role in ['admin', 'staff']", &[], 3)?;
+let mut strings = Strings::default();
+parsed.nodes().accept(&mut strings);
+assert_eq!(strings.0, ["admin", "staff"]);
+# Ok::<(), expression_language::Error>(())
+```
+
+Nodes carry no positions; `Parser::parse_with_spans` (on a stream from `Lexer::tokenize_with_spans`) returns a
+side table, `SpanMap`, indexed by the pre-order position of each node, and `Analysis::of_with_spans` uses it.
 
 ### Cargo features
 
