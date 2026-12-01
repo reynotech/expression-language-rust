@@ -624,17 +624,20 @@ fn ts_deeply_nested_extra_shapes_impl() {
 
 #[test]
 fn ts_nested_parentheses_make_tree_too_deep() {
-    for wrap in [
-        (|e: String| format!("({}{})", e, " + 1".repeat(100))) as fn(String) -> String,
-        |e: String| format!("({}){}", e, ".b".repeat(100)),
-    ] {
-        let mut e = "a".to_owned();
-        for _ in 0..100 {
-            e = wrap(e);
+    // deep nesting needs a bigger stack than the default of a Windows test thread
+    with_big_stack(|| {
+        for wrap in [
+            (|e: String| format!("({}{})", e, " + 1".repeat(100))) as fn(String) -> String,
+            |e: String| format!("({}){}", e, ".b".repeat(100)),
+        ] {
+            let mut e = "a".to_owned();
+            for _ in 0..100 {
+                e = wrap(e);
+            }
+            let m = syntax_message(lint(&e, &names(&["a"]), 0));
+            assert!(m.contains(TOO_DEEP), "{}", m);
         }
-        let m = syntax_message(lint(&e, &names(&["a"]), 0));
-        assert!(m.contains(TOO_DEEP), "{}", m);
-    }
+    });
 }
 
 #[test]
