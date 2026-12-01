@@ -1,0 +1,29 @@
+[package]
+name = "expression-language"
+version = "0.1.0"
+edition = "2021"
+description = "Rust port of the Symfony ExpressionLanguage component: lexer, parser, evaluator and PHP-style compiler."
+license = "MIT"
+repository = "https://github.com/reynotech/expression-language-rust"
+authors = ["ReynoTECH"]
+readme = "README.md"
+exclude = ["tests/fixtures/", "tools/", "JS_WORKLIST.md", ".gitignore"]
+keywords = ["expression", "symfony", "parser", "evaluator", "rules"]
+categories = ["parsing", "template-engine"]
+
+[dependencies]
+indexmap = "2"
+regex = "1"
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+
+[features]
+default = []
+# Serialization of expression trees (JSON), see `serialized`.
+serde = ["dep:serde", "dep:serde_json"]
+
+[dev-dependencies]
+serde_json = "1"
+
+[package.metadata.docs.rs]
+all-features = true

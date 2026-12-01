@@ -1,0 +1,70 @@
+//! A Rust port of the [Symfony ExpressionLanguage] component.
+//!
+//! It parses and evaluates small expressions with PHP semantics:
+//!
+//! ```
+//! use expression_language::{ExpressionLanguage, Value, Values};
+//!
+//! let el = ExpressionLanguage::new();
+//! let mut vars = Values::new();
+//! vars.insert("price".into(), Value::Int(120));
+//! assert_eq!(
+//!     el.evaluate("price > 100 ? 'big' : 'small'", &vars).unwrap(),
+//!     Value::String("big".into())
+//! );
+//! ```
+//!
+//! Expressions can also be *compiled* to PHP source (like Symfony does),
+//! linted, and extended with custom functions via [`ExpressionFunction`].
+//!
+//! [Symfony ExpressionLanguage]: https://symfony.com/doc/current/components/expression_language.html
+
+#![allow(
+    clippy::needless_range_loop,
+    clippy::collapsible_match,
+    clippy::question_mark,
+    clippy::format_in_format_args
+)]
+
+pub mod cache;
+pub mod compiled;
+pub mod compiler;
+pub mod constant;
+pub mod deprecation;
+pub mod error;
+pub mod expression;
+pub mod function;
+pub mod language;
+pub mod lexer;
+pub mod node;
+pub mod ops;
+pub mod parser;
+pub mod providers;
+pub mod serialized;
+pub mod token;
+pub mod value;
+
+mod evaluate;
+mod js;
+mod jsops;
+mod pcre;
+
+pub use cache::{ArrayCache, ExpressionCache};
+pub use compiled::{CompiledExpression, CompiledExpressionLanguage, CompiledExpressions};
+pub use compiler::Compiler;
+pub use constant::{ConstClass, ConstantFunctionProvider, Constants, EnumCase};
+pub use deprecation::DeprecationHandler;
+pub use error::{Error, Result};
+pub use expression::{Expression, ExpressionSource, ParsedExpression};
+pub use function::{Dialect, ExpressionFunction, ExpressionFunctionProvider, Functions};
+pub use language::ExpressionLanguage;
+pub use lexer::Lexer;
+pub use node::{ArrayNode, ConstantNode, GetAttrNode, GetAttrType, Node};
+pub use parser::{Name, Parser, IGNORE_UNKNOWN_FUNCTIONS, IGNORE_UNKNOWN_VARIABLES};
+pub use serialized::SerializedParsedExpression;
+pub use token::{Token, TokenStream, TokenType, TokenValue};
+pub use value::{Array, DynObject, Key, Object, Value, Values};
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;
