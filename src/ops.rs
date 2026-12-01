@@ -6,7 +6,7 @@
 use crate::error::{Error, Result};
 use crate::limits::{exceeded, Budget, ExecutionLimits, LimitKind, DEFAULT_MAX_RANGE_LENGTH};
 use crate::pcre::{self, Cached, RegexLimits};
-use crate::value::{float_to_int, Array, Key, Value};
+use crate::value::{float_to_int, Array, ArrayBuilder, Key, Value};
 use regex::{Regex, RegexBuilder};
 use std::cmp::Ordering;
 use std::sync::{Arc, OnceLock};
@@ -666,6 +666,120 @@ fn check_range_count(
     budget.precheck_size(count.saturating_mul(RANGE_ELEMENT_SIZE))
 }
 
+/// A validated `a..b`: every check of the range (types, finiteness, the range
+/// cap, the array and size limits) has run, but the elements do not exist
+/// yet. [`materialise`](Self::materialise) builds them; `x in a..b` does not
+/// need to when the range is a run of integers.
+pub(crate) enum RangePlan {
+    /// Already built (the character ranges of PHP: 256 elements at most).
+    Built(Value),
+    /// The integers between the two ends, in either direction.
+    Ints { first: i64, last: i64 },
+    /// PHP's range with a float end: `count` floats from `first` to `last`.
+    Floats { first: f64, last: f64, count: u64 },
+    /// The JavaScript range of numbers or characters.
+    Js {
+        first: f64,
+        last: f64,
+        length: f64,
+        chars: bool,
+    },
+}
+
+/// How many elements of a range are reserved before they are built (a range
+/// the limits let through may be much longer: the rest grows as needed).
+const MATERIALISE_RESERVE: u128 = 65_536;
+
+impl RangePlan {
+    /// The elements of the range.
+    pub(crate) fn materialise(self) -> Value {
+        match self {
+            RangePlan::Built(value) => value,
+            RangePlan::Ints { first, last } => {
+                let count = (i128::from(first) - i128::from(last)).unsigned_abs() + 1;
+                let mut out = ArrayBuilder::with_capacity(count.min(MATERIALISE_RESERVE) as usize);
+                if first <= last {
+                    for i in first..=last {
+                        out.push(Value::Int(i));
+                    }
+                } else {
+                    for i in (last..=first).rev() {
+                        out.push(Value::Int(i));
+                    }
+                }
+                Value::Array(out.build())
+            }
+            RangePlan::Floats { first, last, count } => {
+                let mut out = ArrayBuilder::with_capacity(
+                    u128::from(count).min(MATERIALISE_RESERVE) as usize,
+                );
+                for i in 0..count {
+                    let step = i as f64;
+                    out.push(Value::Float(if first <= last {
+                        first + step
+                    } else {
+                        first - step
+                    }));
+                }
+                Value::Array(out.build())
+            }
+            RangePlan::Js {
+                first,
+                last,
+                length,
+                chars,
+            } => {
+                let step = if first <= last { 1.0 } else { -1.0 };
+                let mut out = ArrayBuilder::with_capacity(
+                    u128::from(length as u64).min(MATERIALISE_RESERVE) as usize,
+                );
+                for i in 0..length as u64 {
+                    let n = first + i as f64 * step;
+                    out.push(if chars {
+                        Value::String(char::from_u32(n as u32).unwrap_or('\u{fffd}').to_string())
+                    } else {
+                        js_number_value(n)
+                    });
+                }
+                Value::Array(out.build())
+            }
+        }
+    }
+
+    /// For a range that is a list of consecutive integers: the smallest and
+    /// the largest of them, and how many there are.
+    pub(crate) fn int_run(&self) -> Option<(i64, i64, usize)> {
+        match *self {
+            RangePlan::Ints { first, last } => {
+                let count = (i128::from(first) - i128::from(last)).unsigned_abs() + 1;
+                Some((
+                    first.min(last),
+                    first.max(last),
+                    usize::try_from(count).ok()?,
+                ))
+            }
+            RangePlan::Js {
+                first,
+                last,
+                length,
+                chars: false,
+            } if first.fract() == 0.0
+                && last.fract() == 0.0
+                && first.abs() <= JS_MAX_SAFE_INT
+                && last.abs() <= JS_MAX_SAFE_INT =>
+            {
+                // every element is an integer of the safe range: `js_number_value` gives an `Int`
+                Some((
+                    first.min(last) as i64,
+                    first.max(last) as i64,
+                    usize::try_from(length as u64).ok()?,
+                ))
+            }
+            _ => None,
+        }
+    }
+}
+
 /// PHP's `range($start, $end)` with the default step (PHP >= 8.3 semantics).
 pub fn range(start: &Value, end: &Value) -> Result<Value> {
     range_with(start, end, &Budget::new(&ExecutionLimits::DEFAULT))
@@ -673,6 +787,11 @@ pub fn range(start: &Value, end: &Value) -> Result<Value> {
 
 /// [`range`] under the limits of `budget`.
 pub(crate) fn range_with(start: &Value, end: &Value, budget: &Budget<'_>) -> Result<Value> {
+    range_plan(start, end, budget).map(RangePlan::materialise)
+}
+
+/// Every check of [`range_with`], without building the elements.
+pub(crate) fn range_plan(start: &Value, end: &Value, budget: &Budget<'_>) -> Result<RangePlan> {
     // PHP refuses ranges above 2^30 elements; we also refuse anything above
     // the range cap (1,000,000 by default) to avoid accidental multi-gigabyte
     // allocations.
@@ -711,11 +830,11 @@ pub(crate) fn range_with(start: &Value, end: &Value, budget: &Budget<'_>) -> Res
                 } else {
                     (y..=x).rev().collect()
                 };
-                return Ok(Value::list(
+                return Ok(RangePlan::Built(Value::list(
                     bytes
                         .into_iter()
                         .map(|c| Value::String(char::from(c).to_string())),
-                ));
+                )));
             }
         }
     }
@@ -767,13 +886,11 @@ pub(crate) fn range_with(start: &Value, end: &Value, budget: &Budget<'_>) -> Res
         if count > PHP_MAX_SIZE {
             return Err(too_large(&a, &b, count));
         }
-        let count = count as u64;
-        let mut out = Array::new();
-        for i in 0..count {
-            let step = i as f64;
-            out.push(Value::Float(if x <= y { x + step } else { x - step }));
-        }
-        return Ok(Value::Array(out));
+        return Ok(RangePlan::Floats {
+            first: x,
+            last: y,
+            count: count as u64,
+        });
     }
 
     let (Num::Int(x), Num::Int(y)) = (a, b) else {
@@ -785,17 +902,7 @@ pub(crate) fn range_with(start: &Value, end: &Value, budget: &Budget<'_>) -> Res
     if count > PHP_MAX_SIZE {
         return Err(too_large(&a, &b, count));
     }
-    let mut out = Array::new();
-    if x <= y {
-        for i in x..=y {
-            out.push(Value::Int(i));
-        }
-    } else {
-        for i in (y..=x).rev() {
-            out.push(Value::Int(i));
-        }
-    }
-    Ok(Value::Array(out))
+    Ok(RangePlan::Ints { first: x, last: y })
 }
 
 /// `in_array($needle, $haystack, true)`.
@@ -996,6 +1103,11 @@ pub fn js_range(start: &Value, end: &Value) -> Result<Value> {
 
 /// [`js_range`] under the limits of `budget`.
 pub(crate) fn js_range_with(start: &Value, end: &Value, budget: &Budget<'_>) -> Result<Value> {
+    js_range_plan(start, end, budget).map(RangePlan::materialise)
+}
+
+/// Every check of [`js_range_with`], without building the elements.
+pub(crate) fn js_range_plan(start: &Value, end: &Value, budget: &Budget<'_>) -> Result<RangePlan> {
     static NUMERIC: OnceLock<Regex> = OnceLock::new();
     let numeric_re = NUMERIC.get_or_init(|| {
         Regex::new(r"^[ \t\n\r\x0b\x0c]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\x0b\x0c]*$")
@@ -1055,17 +1167,12 @@ pub(crate) fn js_range_with(start: &Value, end: &Value, budget: &Budget<'_>) -> 
             1_073_741_824u64
         )));
     }
-    let step = if first <= last { 1.0 } else { -1.0 };
-    let mut out = Array::new();
-    for i in 0..length as u64 {
-        let n = first + i as f64 * step;
-        out.push(if chars {
-            Value::String(char::from_u32(n as u32).unwrap_or('\u{fffd}').to_string())
-        } else {
-            js_number_value(n)
-        });
-    }
-    Ok(Value::Array(out))
+    Ok(RangePlan::Js {
+        first,
+        last,
+        length,
+        chars,
+    })
 }
 
 /// `BinaryNode.evaluateMatches()` of the TypeScript port: `/pattern/flags`

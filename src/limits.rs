@@ -335,7 +335,8 @@ limits_struct! {
     /// units of [`Value::approx_size`]. This is the memory-churn limit: it
     /// stops `[1..9999, 1..9999, ...]` or `s ~ s ~ s ...` even if no single
     /// value is above the other caps. Every node result is charged, and so
-    /// are the variables the expression reads (they are cloned).
+    /// are the variables the expression reads (each read is charged as if
+    /// the variable were copied, although arrays are shared, not copied).
     max_total_size, with_max_total_size;
     /// Longest regular expression accepted by `matches`, in bytes (the
     /// pattern with its delimiters and modifiers).
@@ -868,15 +869,32 @@ impl<'a> Budget<'a> {
 
     /// Adds the size of `value` to the total, failing when it is exceeded.
     fn charge_size(&self, value: &Value) -> Result<()> {
+        self.charge_with(|cap| value.approx_size_capped(cap))
+    }
+
+    /// Charges what `measure` returns: the size of a value, walked no further
+    /// than the cap it is given.
+    fn charge_with(&self, measure: impl FnOnce(usize) -> usize) -> Result<()> {
         let Some(max) = self.limits.max_total_size else {
             return Ok(());
         };
         let total = self.total_size.get();
-        let size = value.approx_size_capped(max.saturating_sub(total).saturating_add(1));
+        let size = measure(max.saturating_sub(total).saturating_add(1));
         let total = total.saturating_add(size);
         self.total_size.set(total);
         if total > max {
             return Err(exceeded(LimitKind::MaxTotalSize, max, total));
+        }
+        Ok(())
+    }
+
+    /// What [`inspect`](Self::inspect) does to a list of `len` integers
+    /// (`a..b` and its relatives), without building the list: the same
+    /// checks, the same charge, the same error.
+    pub(crate) fn inspect_int_list(&self, len: usize) -> Result<()> {
+        self.check_array_len(len)?;
+        if self.track_size {
+            self.charge_with(|cap| int_list_size_capped(len, cap))?;
         }
         Ok(())
     }
@@ -979,6 +997,8 @@ impl Value {
     /// units, a string is 16 plus its length, and an array is 16 plus, per
     /// element, 16 plus the size of its key (16 for an integer, 16 plus the
     /// length of a string key) plus the size of the element, recursively.
+    /// The size of an array is remembered (clones of the array share it)
+    /// until the array changes, so measuring a big variable again is free.
     ///
     /// ```
     /// use expression_language::Value;
@@ -993,11 +1013,24 @@ impl Value {
 
     /// Like [`approx_size`](Self::approx_size), but stops walking as soon as
     /// the size reaches `cap`: the result is then at least `cap`. Walks
-    /// iteratively, so a deeply nested value cannot overflow the stack.
+    /// iteratively, so a deeply nested value cannot overflow the stack, and
+    /// does not allocate unless arrays are nested more than a few levels
+    /// deep.
     pub(crate) fn approx_size_capped(&self, cap: usize) -> usize {
+        match self {
+            Value::String(s) => return UNIT + s.len(),
+            Value::Array(a) => {
+                // measured before, and not changed since: the walk would not stop early either
+                if let Some(size) = a.measured_size().filter(|size| *size < cap) {
+                    return size;
+                }
+            }
+            _ => return UNIT,
+        }
         let mut total = 0usize;
-        let mut stack: Vec<&Value> = vec![self];
-        while let Some(value) = stack.pop() {
+        let mut pending = Pending::new();
+        let mut next = Some(self);
+        while let Some(value) = next.take().or_else(|| pending.pop()) {
             match value {
                 Value::String(s) => total = total.saturating_add(UNIT + s.len()),
                 Value::Array(a) => {
@@ -1010,7 +1043,7 @@ impl Value {
                             total = total.saturating_add(UNIT);
                         }
                         match child {
-                            Value::Array(_) => stack.push(child),
+                            Value::Array(_) => pending.push(child),
                             Value::String(s) => total = total.saturating_add(UNIT + s.len()),
                             _ => total = total.saturating_add(UNIT),
                         }
@@ -1025,7 +1058,58 @@ impl Value {
                 return total;
             }
         }
+        // the whole value was walked: remember it
+        if let Value::Array(a) = self {
+            a.remember_size(total);
+        }
         total
+    }
+}
+
+/// The size [`Value::approx_size_capped`] returns for a list of `len`
+/// integers: the header, then three units per element until the cap is
+/// reached (at least one element is always counted).
+pub(crate) fn int_list_size_capped(len: usize, cap: usize) -> usize {
+    const ELEMENT: usize = 3 * UNIT;
+    if len == 0 {
+        return UNIT;
+    }
+    let counted = cap.saturating_sub(UNIT).div_ceil(ELEMENT).clamp(1, len);
+    UNIT.saturating_add(counted.saturating_mul(ELEMENT))
+}
+
+/// The arrays still to walk, most recent last: a few inline, the rest on the
+/// heap, so that the common shapes of value never allocate.
+struct Pending<'v> {
+    inline: [Option<&'v Value>; 8],
+    inline_len: usize,
+    heap: Vec<&'v Value>,
+}
+
+impl<'v> Pending<'v> {
+    fn new() -> Self {
+        Pending {
+            inline: [None; 8],
+            inline_len: 0,
+            heap: Vec::new(),
+        }
+    }
+
+    fn push(&mut self, value: &'v Value) {
+        if self.heap.is_empty() && self.inline_len < self.inline.len() {
+            self.inline[self.inline_len] = Some(value);
+            self.inline_len += 1;
+        } else {
+            self.heap.push(value);
+        }
+    }
+
+    fn pop(&mut self) -> Option<&'v Value> {
+        if let Some(value) = self.heap.pop() {
+            return Some(value);
+        }
+        self.inline_len = self.inline_len.checked_sub(1)?;
+        self.inline[self.inline_len].take()
     }
 }
 
@@ -1077,4 +1161,147 @@ pub(crate) fn check_tree(root: &crate::node::Node, limits: &ExecutionLimits) -> 
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::value::{Array, Key};
+
+    /// `approx_size_capped` as it was before it stopped allocating: a `Vec` as the stack.
+    fn naive_size_capped(root: &Value, cap: usize) -> usize {
+        let mut total = 0usize;
+        let mut stack: Vec<&Value> = vec![root];
+        while let Some(value) = stack.pop() {
+            match value {
+                Value::String(s) => total = total.saturating_add(UNIT + s.len()),
+                Value::Array(a) => {
+                    total = total.saturating_add(UNIT);
+                    for (key, child) in a.iter() {
+                        total = total.saturating_add(UNIT);
+                        if let Key::Str(s) = key {
+                            total = total.saturating_add(UNIT + s.len());
+                        } else {
+                            total = total.saturating_add(UNIT);
+                        }
+                        match child {
+                            Value::Array(_) => stack.push(child),
+                            Value::String(s) => total = total.saturating_add(UNIT + s.len()),
+                            _ => total = total.saturating_add(UNIT),
+                        }
+                        if total >= cap {
+                            return total;
+                        }
+                    }
+                }
+                _ => total = total.saturating_add(UNIT),
+            }
+            if total >= cap {
+                return total;
+            }
+        }
+        total
+    }
+
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+        fn below(&mut self, n: u64) -> u64 {
+            self.next() % n
+        }
+    }
+
+    fn random_value(rng: &mut Rng, depth: u32) -> Value {
+        match rng.below(if depth == 0 { 5 } else { 8 }) {
+            0 => Value::Null,
+            1 => Value::Bool(true),
+            2 => Value::Int(rng.next() as i64),
+            3 => Value::Float(1.5),
+            4 => Value::String("x".repeat(rng.below(40) as usize)),
+            _ => {
+                let mut a = Array::new();
+                // wide arrays of arrays overflow the inline part of the stack
+                for _ in 0..rng.below(14) {
+                    let child = random_value(rng, depth - 1);
+                    if rng.below(3) == 0 {
+                        a.insert(Key::Str("k".repeat(rng.below(9) as usize)), child);
+                    } else {
+                        a.push(child);
+                    }
+                }
+                Value::Array(a)
+            }
+        }
+    }
+
+    #[test]
+    fn size_walk_gives_the_same_totals_as_the_stack_walk_it_replaces() {
+        let mut rng = Rng(0xDEAD_BEEF_CAFE_F00D);
+        for _ in 0..3_000 {
+            let value = random_value(&mut rng, 4);
+            let full = naive_size_capped(&value, usize::MAX);
+            assert_eq!(value.approx_size_capped(usize::MAX), full);
+            assert_eq!(value.approx_size(), full);
+            // every cap gets the same overshoot, in the same walk order
+            for cap in [
+                0,
+                1,
+                16,
+                17,
+                64,
+                100,
+                333,
+                full / 2,
+                full.saturating_sub(1),
+                full,
+                full + 1,
+            ] {
+                assert_eq!(
+                    value.approx_size_capped(cap),
+                    naive_size_capped(&value, cap),
+                    "cap {cap} of {value:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn size_walk_survives_deep_and_wide_nesting() {
+        // 100,000 levels: the walk must not recurse
+        let mut deep = Value::Int(1);
+        for _ in 0..100_000 {
+            deep = Value::list([deep]);
+        }
+        // 99,999 arrays holding an array (header, entry, key), and the innermost one holding an integer
+        assert_eq!(deep.approx_size(), 99_999 * 48 + 64);
+        // 1,000 arrays side by side: more than the inline stack holds
+        let wide = Value::list((0..1000).map(|i| Value::list([Value::Int(i), Value::list([])])));
+        assert_eq!(wide.approx_size(), naive_size_capped(&wide, usize::MAX));
+        // the walk order decides the overshoot of a capped walk
+        for cap in (0..2000).step_by(7) {
+            assert_eq!(wide.approx_size_capped(cap), naive_size_capped(&wide, cap));
+        }
+        // dropping `deep` recursively would overflow the stack of a test thread: leak it
+        std::mem::forget(deep);
+    }
+
+    #[test]
+    fn integer_list_size_is_the_size_of_the_list() {
+        for len in (0..40).chain([100, 1000]) {
+            let list = Value::list((0..len as i64).map(Value::Int));
+            for cap in (0..=48 * 41).step_by(5).chain([usize::MAX, usize::MAX - 1]) {
+                assert_eq!(
+                    int_list_size_capped(len, cap),
+                    list.approx_size_capped(cap),
+                    "len {len} cap {cap}"
+                );
+            }
+        }
+    }
 }

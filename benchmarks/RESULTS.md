@@ -100,9 +100,9 @@ Gains are for the paths measured above. "Justified by data" means the numbers ab
 |---|---|---|---|
 | 1 | Make the cache-hit path cheap: table-driven (or no) `rawurlencode`, one `String` buffer for the key, an L1 map keyed by the raw key as Symfony does | `evaluate(&str)` 1.46 → about 0.45 µs (`arith_small`), 5.0 → about 1.4 µs (`rule_complex`), 46 → about 8-9 µs (`large_sum`); the 102-variable case (16 µs) a few µs. Removes most of the allocations of the call (e.g. 92 → about 25 for `rule_complex`) | **Justified by data** (T4) |
 | 2 | `prepare()` / prepared expressions (skip names, key and cache) | `evaluate` 1.46 µs → 0.11-0.17 µs (about 9-13x for small expressions, 6-10x for large ones), 28 → 0-3 allocations | **Justified by data**; being built by a separate task |
-| 3 | Borrow instead of cloning variables (`Arc`-backed `Array`, or `Cow` arguments) | `count(big)` on 10,000 elements 100 µs → well under 1 µs; N reads stop costing N clones. No effect on small values | **Justified by data** for large array variables; needs a design (public `Value::Array(Array)`; breaking if the representation changes) |
-| 4 | Do not materialise `a in x..y` (compare against the bounds); optionally a `Vec` fast path for list arrays | `n in 1..100` 4.4 µs → about 60 ns; `1..1000` 59 µs → about 5-10 µs with a list representation | **Justified by data** for `in range`; list representation is a bigger change |
-| 5 | Allocation-free value-size inspection for the `untrusted()` limits | untrusted evaluation about 2x → about 1.2x of default; 26 → about 10 allocations (`rule_complex`) | **Justified by data**, small change |
+| 3 | Borrow instead of cloning variables (`Arc`-backed `Array`, or `Cow` arguments) | `count(big)` on 10,000 elements 100 µs → well under 1 µs; N reads stop costing N clones. No effect on small values | **Justified by data** for large array variables; **done** for arrays and for variables used as operands (see [Optimisations](#optimisations)) |
+| 4 | Do not materialise `a in x..y` (compare against the bounds); optionally a `Vec` fast path for list arrays | `n in 1..100` 4.4 µs → about 60 ns; `1..1000` 59 µs → about 5-10 µs with a list representation | **Justified by data** for `in range`; **done** (see [Optimisations](#optimisations)); the list representation stays out |
+| 5 | Allocation-free value-size inspection for the `untrusted()` limits | untrusted evaluation about 2x → about 1.2x of default; 26 → about 10 allocations (`rule_complex`) | **Justified by data**, small change; **done** (see [Optimisations](#optimisations)) |
 | 6 | O(1) cache hit and eviction (clock/approximate LRU or a linked LRU) and shorter critical sections | 1024-entry hit 2.5 µs → about the 1-entry 0.8 µs; cold unique parses from 8 threads scale instead of collapsing | **Justified by data** for large caches and concurrent cold paths; irrelevant for a handful of hot expressions |
 | 7 | Sharded or lock-free cache reads for the shared-instance case | 8-thread shared evaluate 14-18 µs → close to the 7 µs of independent instances | Partly justified (2x at 8 threads, on a loaded machine); the gain after #1/#2 is unknown, re-measure first |
 | 8 | Lexer rewrite (no `Vec<char>`, slices instead of per-token `String`s, byte-wise dispatch) | lex 2-3x faster, cold parse about 30% faster | **Not justified** for cached or prepared workloads (parsing is paid once and is already 10x faster than Symfony); justified only for workloads that parse unique expressions on every request |
@@ -572,5 +572,177 @@ Cached parse (`parser/cached/*`, `--quick`, same machine, PHP dialect), for the 
 
 (about 3.6x on the reference expression; the load average on the machine was still high, so treat absolute numbers
 as +-20%). `PreparedExpression::evaluate` (111 ns) remains the way to skip the lookup altogether.
-Not done, still justified by the data: borrowing instead of cloning large array variables passed to functions,
-not materialising `x in a..b`, allocation-free size inspection for the `untrusted()` profile.
+Not done at this point, justified by the data and done afterwards: borrowing instead of cloning large array variables
+passed to functions, not materialising `x in a..b`, allocation-free size inspection for the `untrusted()` profile
+(see the next section).
+
+
+## Optimisations
+
+Candidates 3, 4 and 5 of the table above, the three that were justified by the data and still open. Candidates 6-15 were
+not touched. Nothing here changes what an expression evaluates to, which errors it raises or how the execution budget is
+charged; `tests/optimizations.rs` and unit tests in `src/evaluate.rs` and `src/limits.rs` check that against naive oracles
+(below).
+
+### Method
+
+Same harness and settings as the baseline (Criterion, 0.5 s warm-up, 1.5 s measurement, 50 samples, `evaluate_nodes` on a
+parsed tree, setup outside the timed closure), same machine. The load average was 6-9 again (other builds), so the *before* and
+*after* columns were measured **interleaved**: the baseline commit (with the new benchmark groups added) and the optimised tree
+were built side by side, and each ran a full pass, twice, alternating (before, after, before, after); the table shows the mean of
+the two passes. Ratios are reliable to about +-15%; ratios above 20x are "the work disappeared", not a precise factor. The groups
+added to `benches/evaluate.rs` are `evaluate/in_range/*`, `evaluate/limits_values/*` and `max_big`/`count_big_in_arith` in
+`evaluate/variable_clone`; `benches/allocations.rs` got the matching rows. The baseline numbers of the older groups
+(`evaluate/variable_clone`, `evaluate/arrays`, `evaluate/limits`) are those of the tables above, re-measured.
+
+### What was done
+
+1. **Borrowing instead of cloning (candidate 3).** `Array` keeps its public API and its derives, but its storage is now an
+   `Arc` that clones share and a write copies (`Arc::make_mut`): **cloning an `Array` is O(1)**. That is what a variable read, a
+   function argument, `a === b`, `x in big` and the result `big` all did by deep-cloning. The alternatives were measured on paper
+   and rejected: `Arc<Array>` inside `Value::Array` breaks every `match` on `Value` in user code, and an evaluation path that
+   returns borrowed values cannot reach a function argument because the evaluator signature is `Fn(&Values, &[Value])` (a slice of
+   owned values). Changing the representation of `Array` instead touches nothing public (`Value` also shrank from 80 to 24 bytes,
+   which is part of the speed-up of every array-building benchmark below). Besides that, a variable that is the operand of a
+   binary operator (`text contains 'x'`, `a ~ b`, `a == b`, `n in big`) is borrowed from the values instead of cloned,
+   which matters for strings (they are not shared): it is charged and measured exactly like the clone it replaces.
+   Array literals and ranges are built in one go (`ArrayBuilder`), without a copy-on-write check per element: the first
+   version, with `Arc::make_mut` at every `push`, made `1..1000` 2.4x *slower* and `array_literal` 1.4x slower, and was
+   fixed before measuring anything else.
+2. **`x in a..b` without the array (candidate 4).** When the right operand of `in` / `not in` is a `..` node, the range is
+   validated like any other (`ops::range_plan` / `js_range_plan` are `range_with` without its last loop), and when it is a run of
+   integers (every PHP integer range; JS ranges of integral numbers) the answer is a comparison with its ends: PHP needs an
+   `Int` needle in `[min, max]` (strict `in_array`), JS any `Int`/`Float` equal to an integer of the run (`SameValueZero`).
+   Float ranges (`1.5..9`), character ranges (`'a'..'z'`), JS fractional ranges and every error path build the array exactly as
+   before. The node is charged as it was (one operation, one level of depth, its two operands in the same order), the same
+   range-cap, array-size and total-size errors are raised before any answer, and the size of the array that would have been
+   built is still charged to `max_total_size` (`Budget::inspect_int_list` replays the capped size walk arithmetically, so even the
+   `actual` of the `Error::Limit` is the same).
+3. **Size inspection without allocation (candidate 5).** `Value::approx_size_capped` allocated a `Vec` stack for every value it
+   inspected (the 16 extra allocations of `rule_complex`). Scalars and strings are now measured without any walk, and the
+   walk of an array keeps its stack inline (8 pending arrays, then the heap), in the same order as before so that a capped walk
+   stops at the same place. The size of an array is remembered in its shared storage (reset by any write): reading the same big
+   variable again under `max_total_size` does not walk it again. Nested arrays are not cached on their own: replaying a
+   cached child inside a capped walk would change the order in which the walk reaches the cap, and with it the figure reported
+   by `Error::Limit` (the equivalence test caught that attempt).
+
+### Results
+
+Before / after, PHP dialect unless the name says `js`. Mean of two interleaved passes, `evaluate_nodes`.
+
+`n in a..b` (`n` = 50, `miss` = 100,000):
+
+| benchmark | before | after | factor |
+|---|--:|--:|--:|
+| `n in 1..100` (php) | 4.7 µs | 47 ns | 100x |
+| `n in 1..100`, `untrusted()` | 4.9 µs | 66 ns | 74x |
+| `n in 1..100` (js) | 5.0 µs | 64 ns | 78x |
+| `n not in 1..100` | 4.7 µs | 45 ns | 104x |
+| `n in 1..1000` | 45.5 µs | 48 ns | 940x |
+| `miss in 1..5000` | 223 µs | 47 ns | 4,700x |
+| `n in lo..hi` (variables) | 4.7 µs | 75 ns | 62x |
+| `n in 1..100 ? 'yes' : 'no'` | 4.7 µs | 75 ns | 63x |
+| `c in 'a'..'z'` (characters: still built) | 1.7 µs | 1.6 µs | 1.1x |
+| `evaluate/arrays/in_range_1000` (`needle in 1..1000`) | 48.4 µs | 48 ns | 1,000x |
+| `range_1_1000` (`1..1000`, still built) | 76.7 µs | 25.1 µs | 3.1x |
+
+Large array variables (10,000 integers unless said):
+
+| benchmark | before | after | factor |
+|---|--:|--:|--:|
+| `bare_big` (`big`) | 92.5 µs | 19 ns | 4,900x |
+| `count(big)` | 109 µs | 12.4 µs | 8.8x |
+| `count(big) x5` | 511 µs | 61.9 µs | 8.3x |
+| `9999 in big` | 121 µs | 21.3 µs | 5.7x |
+| `max(big)` | 134 µs | 21.9 µs | 6.1x |
+| `count(small) x1` (10 elements) | 229 ns | 66 ns | 3.5x |
+| `big[5000]` | 64 ns | 43 ns | 1.5x |
+| `in_array_1000` (`needle in hay`, 1,000 elements) | 13.2 µs | 2.0 µs | 6.7x |
+| `max_1000` | 11.4 µs | 2.2 µs | 5.1x |
+
+`count(big)` is not "well under 1 µs" yet: what is left (12.4 µs, 1.2 ns per element) is `count_array` in `src/function.rs`, which
+walks every element of the array even when `count()` is not recursive. `if !recursive { return a.len() }` there would make
+`count(big)` O(1); `max(big)` and `x in big` are legitimately O(n). That file belongs to another change in flight, so it
+was left alone.
+
+Strings (a 64 KiB text):
+
+| benchmark | before | after | factor |
+|---|--:|--:|--:|
+| `text contains 'zzz'` | 17.6 µs | 14.1 µs | 1.2x |
+| five `contains` | 46.4 µs | 31.4 µs | 1.5x |
+| `text ~ '!'` | 4.2 µs | 1.3 µs | 3.2x |
+
+Small expressions did not regress (and mostly gained, from the smaller `Value`, the operand borrowing and the pre-sized arrays):
+`concat` 362 → 320 ns, `array_literal` 562 → 413 ns, `literal_10` 927 → 463 ns, `rule_complex` 570 → 537 ns,
+`ternary`, `cmp_logic` and `null_coalesce` 10-30% faster; `scalar_arith` 114 → 121 ns is the one number that moved the wrong way,
+inside the noise (0.9x).
+
+The `untrusted()` profile (`evaluate/limits`, `evaluate/limits_values`):
+
+| benchmark | before | after | factor |
+|---|--:|--:|--:|
+| `arith_mixed` untrusted | 637 ns | 379 ns | 1.7x |
+| `arith_mixed` default | 306 ns | 281 ns | |
+| `rule_complex` untrusted | 905 ns | 624 ns | 1.5x |
+| `rule_complex` default | 570 ns | 537 ns | |
+| `concat` untrusted | 501 ns | 356 ns | 1.4x |
+| `array_literal` untrusted | 860 ns | 480 ns | 1.8x |
+| `1 + 2 * 3 - 4 + 5` untrusted | 284 ns | 159 ns | 1.8x |
+| `count(big)` (5,000) untrusted | 56.2 µs | 6.3 µs | 9.0x |
+| `count(big)` x4 untrusted | 223 µs | 25.3 µs | 8.8x |
+| `count(nested, 1)` (50x20) untrusted | 15.9 µs | 1.5 µs | 10x |
+
+The overhead of the profile on `rule_complex` went from 1.6x to 1.16x of the default (the target was about 1.2x), on `arith_mixed`
+from 2.1x to 1.35x.
+
+Allocations per evaluation (`cargo bench --bench allocations`, averages over 1000 calls):
+
+| case | before | after |
+|---|--:|--:|
+| `count(big)` (10k), allocations / bytes | 3 / 1,753,176 | 1 / 24 |
+| `count(big)` x5 | 15 / 8,765,880 | 5 / 120 |
+| `9999 in big` | 2 / 1,753,096 | 0 / 0 |
+| `n in 1..100` | 7 + 5 reallocs / 26,956 B | 0 / 0 |
+| `n in 1..1000` | 11 + 9 reallocs / 437,868 B | 0 / 0 |
+| `n in 1..1000`, `untrusted()` | 16 + 9 reallocs / 437,908 B | 0 / 0 |
+| `count(big)` (5k) x4, `untrusted()` | 23 / 3,506,616 B | 4 / 96 B |
+| `rule_complex`, `untrusted()` | 26 / 536 B | 11 / 336 B |
+| `rule_complex`, default | 10 / 408 B | 11 / 336 B |
+| `concat` | 10 + 3 reallocs / 86 B | 8 + 3 reallocs / 75 B |
+
+(The one allocation `rule_complex` gained by default is the `Arc` of its array literal: every `Array` now has a shared storage block.
+The 1 allocation of `count(big)` is the argument `Vec` of the call. The untrusted and default profiles now allocate the same.)
+
+### What was not done, and why
+
+* **`Arc<str>` / shared strings in `Value::String`.** A 64 KiB text costs 4 µs per read (a `memcpy`) and the operand borrowing
+  already removes the copy where operators are involved (`text ~ '!'` 4.2 → 1.3 µs). Passing a string to a *function* still
+  clones it (the evaluator takes `&[Value]`); a breaking change of `Value` for that is not justified by any measurement.
+* **A list representation for `Array`** (`Vec` instead of `IndexMap`, for `1..1000` at 25 µs, 25 ns per element): out of scope of
+  candidate 4, a larger change, and the cost only shows for ranges that are really built.
+* **Caching sizes of nested arrays**, and any cache of `inspect` results across evaluations: no benchmark shows it, and the first
+  try changed the figure of capped walks (see 3 above).
+* **Float and character ranges in `x in a..b`**: they are small (a character range has at most 256 elements: 1.6 µs) or rare, and
+  float equality on the elements (`first + i`) has no closed form that is obviously identical to the built range.
+* Candidates 1, 2, 6-15 (cache path, prepared expressions, concurrency, lexer, parser...): untouched.
+
+### How equivalence is checked
+
+* `tests/optimizations.rs` (17 tests), against oracles written from the public API: a model of PHP arrays with random
+  clone/push/insert/nesting sequences (copy-on-write never leaks into another clone); evaluation of `count`, `in`, `===`, `+`,
+  `[a, b]` and the bare variable over random arrays against the same operation on deep copies, in both dialects, and the input
+  variables unchanged afterwards; `n in a..b` / `n not in a..b` over random operands of every type (ints at the limits of `i64`,
+  floats, NaN, infinities, numeric and character strings, booleans, `null`, arrays) and six limit profiles against evaluating
+  `a..b` on its own and searching the array with `ops::in_array_strict` / `ops::js_in_array`, errors included (exactly at, one
+  over and far over the 1,000,000 cap, the 2^30 PHP cap, the `i64` extremes); evaluation order and short-circuiting with
+  registered functions that record their calls; `approx_size` against the documented formula on random nested values;
+  allocation counts of a counting allocator (per thread): `Array::clone` and `count(big)` copy nothing, `x in 1..1000` and
+  the `untrusted()` profile on scalars allocate nothing and exactly as much as the default profile.
+* Unit tests in the crate, which can switch each optimisation off: **8,000 random evaluations of 21 `in a..b` forms** under
+  random limits (operations, array size, total size, range length, depth) in both dialects compare the result **and the whole
+  `ExecutionReport`** (operations, size charged) of the optimised and the plain evaluation, errors and their `actual`
+  included; the same for **8,000 evaluations of 27 forms with variable operands** (strings, arrays, missing variables);
+  `max_total_size` swept from 0 to 399 for ranges of 1-8 elements; the size walk against a verbatim copy of the old one for
+  every cap on random trees, 100,000-level nesting (no recursion) and wide nesting (the inline stack overflows to the heap).
+* The whole previous suite, unchanged: differential PHP (fixtures from Symfony on PHP 8.5) and Node fixtures included.

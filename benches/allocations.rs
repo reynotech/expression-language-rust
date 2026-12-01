@@ -163,6 +163,41 @@ fn main() {
         }));
     }
 
+    // `x in a..b`: is the range materialised?
+    let mut values = Values::new();
+    values.insert("n".into(), Value::Int(50));
+    let names = [Name::new("n")];
+    for expr in ["n in 1..100", "n in 1..1000", "n not in 1..100"] {
+        let parsed = el.parse(expr, &names, 0).unwrap();
+        rows.push(measure("x in a..b, evaluate_nodes", expr, || {
+            black_box(el.evaluate_nodes(parsed.nodes(), &values).unwrap());
+        }));
+    }
+    let untrusted = ExpressionLanguage::builder()
+        .limits(ExecutionLimits::untrusted())
+        .build()
+        .unwrap();
+    for expr in ["n in 1..100", "n in 1..1000"] {
+        let parsed = untrusted.parse(expr, &names, 0).unwrap();
+        rows.push(measure("x in a..b, untrusted", expr, || {
+            black_box(untrusted.evaluate_nodes(parsed.nodes(), &values).unwrap());
+        }));
+    }
+
+    // large values under the untrusted limits (size inspection)
+    let mut values = Values::new();
+    values.insert("big".into(), common::big_list(5_000));
+    let names = [Name::new("big")];
+    for expr in [
+        "count(big)",
+        "count(big) + count(big) + count(big) + count(big)",
+    ] {
+        let parsed = untrusted.parse(expr, &names, 0).unwrap();
+        rows.push(measure("5k-array variable, untrusted", expr, || {
+            black_box(untrusted.evaluate_nodes(parsed.nodes(), &values).unwrap());
+        }));
+    }
+
     // objects, functions
     let el = common::language_with_functions(expression_language::Dialect::Php);
     let mut values = Values::new();

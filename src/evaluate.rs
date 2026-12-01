@@ -9,7 +9,7 @@ use crate::node::{GetAttrNode, GetAttrType, Node};
 use crate::ops;
 use crate::pcre::RegexLimits;
 use crate::policy::{AccessPolicy, UNKNOWN_SEGMENT};
-use crate::value::{Array, Key, Value, Values};
+use crate::value::{ArrayBuilder, Key, Value, Values};
 use std::borrow::Cow;
 
 static ALLOW_ALL: AccessPolicy = AccessPolicy::ALLOW_ALL;
@@ -192,16 +192,51 @@ fn evaluate_function(name: &str, arguments: &[Node], ctx: &EvalContext<'_>) -> R
 
 fn evaluate_array(a: &crate::node::ArrayNode, ctx: &EvalContext<'_>) -> Result<Value> {
     ctx.budget.check_array_len(a.pairs().len())?;
-    let mut result = Array::new();
+    let mut result = ArrayBuilder::with_capacity(a.pairs().len());
     for (k, v) in a.pairs() {
         let key = Key::from_value(&k.evaluate_with(ctx)?)?;
         result.insert(key, v.evaluate_with(ctx)?);
     }
-    Ok(Value::Array(result))
+    Ok(Value::Array(result.build()))
 }
 
-fn evaluate_binary(op: &str, left: &Node, right: &Node, ctx: &EvalContext<'_>) -> Result<Value> {
-    let l = left.evaluate_with(ctx)?;
+/// Evaluates an operand of a binary operator. A variable is borrowed from the
+/// values instead of being cloned (it is charged and measured exactly as
+/// [`Node::evaluate_with`] charges a variable): the operators only look at
+/// their operands, and a long string is not copied to be searched.
+fn operand<'v>(node: &Node, ctx: &EvalContext<'v>) -> Result<Cow<'v, Value>> {
+    let Node::Name(name) = node else {
+        return node.evaluate_with(ctx).map(Cow::Owned);
+    };
+    #[cfg(test)]
+    if tests::NAIVE_OPERANDS.with(std::cell::Cell::get) {
+        return node.evaluate_with(ctx).map(Cow::Owned);
+    }
+    if ctx.budget.needs_inspection() {
+        ctx.budget.enter_leaf()?;
+        match ctx.values.get(name) {
+            Some(v) => {
+                ctx.budget.inspect(v)?;
+                Ok(Cow::Borrowed(v))
+            }
+            None => Ok(Cow::Owned(Value::Null)),
+        }
+    } else {
+        ctx.budget.tick()?;
+        Ok(ctx
+            .values
+            .get(name)
+            .map_or(Cow::Owned(Value::Null), Cow::Borrowed))
+    }
+}
+
+fn evaluate_binary<'v>(
+    op: &str,
+    left: &Node,
+    right: &Node,
+    ctx: &EvalContext<'v>,
+) -> Result<Value> {
+    let l = operand(left, ctx)?;
     let js = ctx.functions.dialect() == Dialect::Js;
 
     // short-circuit operators
@@ -210,7 +245,7 @@ fn evaluate_binary(op: &str, left: &Node, right: &Node, ctx: &EvalContext<'_>) -
         match op {
             "or" | "||" => {
                 return if ops::js_truthy(&l) {
-                    Ok(l)
+                    Ok(l.into_owned())
                 } else {
                     right.evaluate_with(ctx)
                 }
@@ -219,11 +254,11 @@ fn evaluate_binary(op: &str, left: &Node, right: &Node, ctx: &EvalContext<'_>) -
                 return if ops::js_truthy(&l) {
                     right.evaluate_with(ctx)
                 } else {
-                    Ok(l)
+                    Ok(l.into_owned())
                 }
             }
             "xor" => {
-                let r = right.evaluate_with(ctx)?;
+                let r = operand(right, ctx)?;
                 return Ok(Value::Bool(ops::js_truthy(&l) != ops::js_truthy(&r)));
             }
             _ => {}
@@ -232,23 +267,38 @@ fn evaluate_binary(op: &str, left: &Node, right: &Node, ctx: &EvalContext<'_>) -
     match op {
         "or" | "||" => {
             return Ok(Value::Bool(
-                ops::to_bool(&l) || ops::to_bool(&right.evaluate_with(ctx)?),
+                ops::to_bool(&l) || ops::to_bool(&*operand(right, ctx)?),
             ))
         }
         "and" | "&&" => {
             return Ok(Value::Bool(
-                ops::to_bool(&l) && ops::to_bool(&right.evaluate_with(ctx)?),
+                ops::to_bool(&l) && ops::to_bool(&*operand(right, ctx)?),
             ))
         }
         "xor" => {
             return Ok(Value::Bool(
-                ops::to_bool(&l) ^ ops::to_bool(&right.evaluate_with(ctx)?),
+                ops::to_bool(&l) ^ ops::to_bool(&*operand(right, ctx)?),
             ))
         }
         _ => {}
     }
 
-    let r = right.evaluate_with(ctx)?;
+    // `x in a..b`: the range is not built when it is a run of integers
+    if matches!(op, "in" | "not in") && in_range_fast_path() {
+        if let Node::Binary {
+            operator,
+            left: first,
+            right: last,
+        } = right
+        {
+            if operator == ".." {
+                let found = evaluate_in_range(&l, first, last, js, ctx)?;
+                return Ok(Value::Bool(found == (op == "in")));
+            }
+        }
+    }
+
+    let r = operand(right, ctx)?;
     if js {
         match op {
             "in" => return Ok(Value::Bool(ops::js_in_array(&l, &r)?)),
@@ -275,7 +325,7 @@ fn evaluate_binary(op: &str, left: &Node, right: &Node, ctx: &EvalContext<'_>) -
                 )?));
             }
             "+" => {
-                if let (Value::String(a), Value::String(b)) = (&l, &r) {
+                if let (Value::String(a), Value::String(b)) = (&*l, &*r) {
                     ctx.budget
                         .check_string_len(a.len().saturating_add(b.len()))?;
                 }
@@ -348,7 +398,7 @@ fn evaluate_binary(op: &str, left: &Node, right: &Node, ctx: &EvalContext<'_>) -
             ops::modulo(&l, &r)
         }
         "matches" => {
-            let regexp = match &r {
+            let regexp = match &*r {
                 Value::Null | Value::Array(_) | Value::Object(_) => {
                     return Err(Error::Type(format!(
                         "Symfony\\Component\\ExpressionLanguage\\Node\\BinaryNode::evaluateMatches(): Argument #1 ($regexp) must be of type string, {} given",
@@ -357,7 +407,7 @@ fn evaluate_binary(op: &str, left: &Node, right: &Node, ctx: &EvalContext<'_>) -
                 }
                 other => ops::to_php_string(other)?,
             };
-            let subject = match &l {
+            let subject = match &*l {
                 Value::Null => String::new(),
                 Value::Array(_) => {
                     return Err(Error::Type(format!(
@@ -378,6 +428,85 @@ fn evaluate_binary(op: &str, left: &Node, right: &Node, ctx: &EvalContext<'_>) -
             "\"{}\" does not support the \"{}\" operator.",
             "Symfony\\Component\\ExpressionLanguage\\Node\\BinaryNode", other
         ))),
+    }
+}
+
+/// Whether `x in a..b` may skip building `a..b`. Always, except in this
+/// crate's own tests, which compare it with the plain evaluation.
+#[cfg(not(test))]
+#[inline(always)]
+fn in_range_fast_path() -> bool {
+    true
+}
+
+#[cfg(test)]
+fn in_range_fast_path() -> bool {
+    !tests::NAIVE_IN_RANGE.with(std::cell::Cell::get)
+}
+
+/// `needle in first..last`, the right operand being the `..` node whose
+/// operands are `first` and `last`.
+///
+/// Everything the plain evaluation of that node does is done in the same
+/// order: it is charged as an operation, its two operands are evaluated, the
+/// range is validated (types, range cap, array and size limits, so the same
+/// errors come out) and the size of the array it would be is measured. Only
+/// the array itself is not built when the range is a run of integers, as
+/// every range of integers is: the answer is a comparison with its ends.
+/// Float, character and fractional ranges are built and searched as usual.
+fn evaluate_in_range(
+    needle: &Value,
+    first: &Node,
+    last: &Node,
+    js: bool,
+    ctx: &EvalContext<'_>,
+) -> Result<bool> {
+    let budget = ctx.budget;
+    // the `..` node, as `evaluate_with` charges it
+    let measured = budget.needs_inspection();
+    if measured {
+        budget.enter()?;
+    } else {
+        budget.tick()?;
+    }
+    let plan = (|| {
+        let start = first.evaluate_with(ctx)?;
+        let end = last.evaluate_with(ctx)?;
+        if js {
+            ops::js_range_plan(&start, &end, budget)
+        } else {
+            ops::range_plan(&start, &end, budget)
+        }
+    })();
+    if measured {
+        budget.leave();
+    }
+    let plan = plan?;
+
+    if let Some((min, max, count)) = plan.int_run() {
+        if measured {
+            budget.inspect_int_list(count)?;
+        }
+        return Ok(if js {
+            // `Array.prototype.includes()` on integers: any number equal to one of them
+            matches!(needle, Value::Int(_) | Value::Float(_)) && {
+                let n = ops::js_to_number(needle);
+                n >= min as f64 && n <= max as f64 && n.fract() == 0.0
+            }
+        } else {
+            // `in_array(..., true)`: only an integer is identical to an integer
+            matches!(needle, Value::Int(n) if (min..=max).contains(n))
+        });
+    }
+
+    let range = plan.materialise();
+    if measured {
+        budget.inspect(&range)?;
+    }
+    if js {
+        ops::js_in_array(needle, &range)
+    } else {
+        ops::in_array_strict(needle, &range)
     }
 }
 
@@ -652,5 +781,257 @@ fn js_string_offset(s: &str, key: &Value) -> Value {
     match s.encode_utf16().nth(index as usize) {
         Some(unit) => Value::String(String::from_utf16_lossy(&[unit])),
         None => Value::Null,
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::language::ExpressionLanguage;
+    use crate::limits::{ExecutionLimits, ExecutionReport};
+    use crate::parser::Name;
+    use std::cell::Cell;
+
+    thread_local! {
+        /// Makes `x in a..b` build the range, like it did before it was optimised.
+        pub(crate) static NAIVE_IN_RANGE: Cell<bool> = const { Cell::new(false) };
+        /// Makes the operands that are variables be cloned, like they were before they were borrowed.
+        pub(crate) static NAIVE_OPERANDS: Cell<bool> = const { Cell::new(false) };
+    }
+
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+        fn below(&mut self, n: u64) -> u64 {
+            self.next() % n
+        }
+        fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
+            &items[self.below(items.len() as u64) as usize]
+        }
+        fn limit(&mut self, choices: &[usize]) -> Option<usize> {
+            match self.below(3) {
+                0 => None,
+                _ => Some(*self.pick(choices)),
+            }
+        }
+    }
+
+    fn random_limits(rng: &mut Rng) -> ExecutionLimits {
+        ExecutionLimits::unlimited()
+            .with_max_operations(rng.limit(&[1, 2, 3, 5, 8, 13, 21, 40]))
+            .with_max_array_size(rng.limit(&[0, 1, 5, 50, 100, 101, 1000]))
+            .with_max_total_size(
+                rng.limit(&[0, 16, 17, 60, 64, 65, 500, 4_000, 4_864, 4_865, 20_000]),
+            )
+            .with_max_range_length(rng.limit(&[1, 2, 10, 100, 101, 1000]))
+            .with_max_eval_depth(rng.limit(&[1, 2, 3, 5, 9]))
+    }
+
+    fn random_scalar(rng: &mut Rng) -> Value {
+        match rng.below(14) {
+            0 => Value::Int(0),
+            1 => Value::Int(1),
+            2 => Value::Int(7),
+            3 => Value::Int(-3),
+            4 => Value::Int(50),
+            5 => Value::Int(100),
+            6 => Value::Int(101),
+            7 => Value::Float(7.0),
+            8 => Value::Float(2.5),
+            9 => Value::String("5".into()),
+            10 => Value::String("m".into()),
+            11 => Value::Bool(true),
+            12 => Value::Null,
+            _ => Value::Int(i64::MAX),
+        }
+    }
+
+    fn run(
+        el: &ExpressionLanguage,
+        expression: &str,
+        values: &Values,
+        limits: &ExecutionLimits,
+    ) -> (Result<Value>, ExecutionReport) {
+        let names: Vec<Name> = values.keys().map(|k| Name::new(k.as_str())).collect();
+        let parsed = el.parse(expression, &names, 0).unwrap();
+        let budget = Budget::new(limits);
+        let ctx = EvalContext::new(el.functions(), values, &budget, &ALLOW_ALL);
+        let result = parsed.nodes().evaluate_with(&ctx);
+        (result, budget.report())
+    }
+
+    fn same(a: &(Result<Value>, ExecutionReport), b: &(Result<Value>, ExecutionReport)) -> bool {
+        let value_eq = match (&a.0, &b.0) {
+            // `Debug`, not `==`: NaN is not identical to itself
+            (Ok(x), Ok(y)) => format!("{x:?}") == format!("{y:?}"),
+            (Err(x), Err(y)) => x == y,
+            _ => false,
+        };
+        value_eq && a.1 == b.1
+    }
+
+    /// `x in a..b` must charge, measure and fail exactly like the evaluation that builds the range.
+    #[test]
+    fn in_range_is_charged_like_the_materialised_range() {
+        let expressions = [
+            "n in a..b",
+            "n not in a..b",
+            "n in 1..100",
+            "n in 100..1",
+            "n in a..a",
+            "n in 1..b",
+            "n in -5..5",
+            "n in a..(b + 1)",
+            "n in (a - 1)..b",
+            "n in 'a'..'z'",
+            "n in c..'z'",
+            "(n in 1..100) and (n in 0..9)",
+            "n in 1..100 ? 'yes' : 'no'",
+            "[n in 1..10, n in 5..50]",
+            "count([1..5]) + (n in 1..3 ? 1 : 0)",
+            "n in 0..1000000",
+            "n in 1..1000001",
+            "n in -9223372036854775808..9223372036854775807",
+            "n in 1.5..10",
+            "n in 1..10.5",
+            "n in 3..3",
+        ];
+        let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+        let mut compared = 0;
+        let mut errors = 0;
+        for dialect in [crate::Dialect::Php, crate::Dialect::Js] {
+            let el = ExpressionLanguage::with_dialect(dialect);
+            for _ in 0..4_000 {
+                let mut values = Values::new();
+                values.insert("n".into(), random_scalar(&mut rng));
+                values.insert("a".into(), random_scalar(&mut rng));
+                values.insert("b".into(), random_scalar(&mut rng));
+                values.insert("c".into(), random_scalar(&mut rng));
+                let limits = random_limits(&mut rng);
+                let expression = *rng.pick(&expressions);
+                NAIVE_IN_RANGE.with(|f| f.set(true));
+                let naive = run(&el, expression, &values, &limits);
+                NAIVE_IN_RANGE.with(|f| f.set(false));
+                let fast = run(&el, expression, &values, &limits);
+                assert!(
+                    same(&naive, &fast),
+                    "{dialect:?} {expression} with {values:?} under {limits:?}\nnaive: {naive:?}\nfast:  {fast:?}"
+                );
+                compared += 1;
+                errors += usize::from(naive.0.is_err());
+            }
+        }
+        // both outcomes are well represented
+        assert!(
+            compared > 0 && errors > 500 && errors < compared - 500,
+            "{errors}/{compared}"
+        );
+    }
+
+    /// A variable that is an operand is borrowed, charged and measured like the clone it replaces.
+    #[test]
+    fn borrowed_operands_are_charged_like_cloned_ones() {
+        let expressions = [
+            "a ~ b",
+            "a == b",
+            "a === b",
+            "a < b",
+            "a + b",
+            "a contains b",
+            "a starts with b",
+            "a matches b",
+            "a in b",
+            "a not in b",
+            "a and b",
+            "a or b",
+            "a xor b",
+            "a && b",
+            "a || b",
+            "a ** 2 + b",
+            "a ~ a ~ b ~ b",
+            "(a ~ b) == (b ~ a)",
+            "a .. b",
+            "a / b",
+            "a % b",
+            "a | b",
+            "a ?? b",
+            "a ? b : a",
+            "missing == a",
+            "a + missing",
+            "count(a) + count(b)",
+        ];
+        let mut rng = Rng(0x0DDB_A11D_EAD5_0001);
+        let samples = |rng: &mut Rng| -> Value {
+            match rng.below(8) {
+                0 => Value::String("abc".into()),
+                1 => Value::String("x".repeat(rng.below(80) as usize)),
+                2 => Value::String("12".into()),
+                3 => Value::list((0..rng.below(8) as i64).map(Value::Int)),
+                4 => Value::Int(rng.below(9) as i64),
+                5 => Value::Null,
+                6 => Value::Bool(rng.below(2) == 0),
+                _ => Value::Float(1.5),
+            }
+        };
+        let mut compared = 0;
+        for dialect in [crate::Dialect::Php, crate::Dialect::Js] {
+            let el = ExpressionLanguage::with_dialect(dialect);
+            for _ in 0..4_000 {
+                let mut values = Values::new();
+                values.insert("a".into(), samples(&mut rng));
+                values.insert("b".into(), samples(&mut rng));
+                let limits = random_limits(&mut rng)
+                    .with_max_string_length(rng.limit(&[0, 3, 10, 40, 79, 80]));
+                let expression = *rng.pick(&expressions);
+                // `missing` is not declared: parse it with a name that is not a variable
+                let names = [Name::new("a"), Name::new("b"), Name::new("missing")];
+                let parsed = el.parse(expression, &names, 0).unwrap();
+                let go = |naive: bool| {
+                    NAIVE_OPERANDS.with(|f| f.set(naive));
+                    let budget = Budget::new(&limits);
+                    let ctx = EvalContext::new(el.functions(), &values, &budget, &ALLOW_ALL);
+                    let result = parsed.nodes().evaluate_with(&ctx);
+                    NAIVE_OPERANDS.with(|f| f.set(false));
+                    (result, budget.report())
+                };
+                let (naive, borrowed) = (go(true), go(false));
+                assert!(
+                    same(&naive, &borrowed),
+                    "{dialect:?} {expression} with {values:?} under {limits:?}\nnaive:    {naive:?}\nborrowed: {borrowed:?}"
+                );
+                compared += 1;
+            }
+        }
+        assert_eq!(compared, 8_000);
+    }
+
+    /// The cap of the size accounting is replayed exactly, whatever is left of the budget.
+    #[test]
+    fn in_range_total_size_errors_report_the_same_total() {
+        for dialect in [crate::Dialect::Php, crate::Dialect::Js] {
+            let el = ExpressionLanguage::with_dialect(dialect);
+            let mut values = Values::new();
+            values.insert("n".into(), Value::Int(3));
+            for max in 0..400 {
+                for len in [1, 2, 3, 5, 8] {
+                    let limits = ExecutionLimits::unlimited().with_max_total_size(max);
+                    let expression = format!("n in 1..{len}");
+                    NAIVE_IN_RANGE.with(|f| f.set(true));
+                    let naive = run(&el, &expression, &values, &limits);
+                    NAIVE_IN_RANGE.with(|f| f.set(false));
+                    let fast = run(&el, &expression, &values, &limits);
+                    assert!(
+                        same(&naive, &fast),
+                        "{expression} max {max}: {naive:?} vs {fast:?}"
+                    );
+                }
+            }
+        }
     }
 }

@@ -234,6 +234,9 @@ fn variable_clone(c: &mut Criterion) {
         // `in` takes the array by reference or by value?
         ("in_big", "9999 in big"),
         ("bare_big", "big"),
+        // other functions that take the whole array
+        ("max_big", "max(big)"),
+        ("count_big_in_arith", "count(big) * 2 + count(big)"),
     ] {
         let parsed = el.parse(expr, &names, 0).unwrap();
         group.bench_function(name, |b| {
@@ -260,9 +263,107 @@ fn variable_clone(c: &mut Criterion) {
     group.finish();
 }
 
+/// `x in a..b` with a range on the right: it used to build the whole array to search it.
+fn in_range(c: &mut Criterion) {
+    let mut values = Values::new();
+    values.insert("n".into(), Value::Int(50));
+    values.insert("miss".into(), Value::Int(100_000));
+    values.insert("lo".into(), Value::Int(1));
+    values.insert("hi".into(), Value::Int(100));
+    values.insert("c".into(), Value::String("m".into()));
+    let names: Vec<_> = ["n", "miss", "lo", "hi", "c"]
+        .into_iter()
+        .map(expression_language::Name::new)
+        .collect();
+    for (dname, dialect) in DIALECTS {
+        let mut group = c.benchmark_group(format!("evaluate/in_range/{dname}"));
+        let el = ExpressionLanguage::with_dialect(dialect);
+        let untrusted = ExpressionLanguage::builder()
+            .dialect(dialect)
+            .limits(ExecutionLimits::untrusted())
+            .build()
+            .unwrap();
+        for (name, expr) in [
+            ("hit_100", "n in 1..100"),
+            ("miss_100", "miss in 1..100"),
+            ("not_in_100", "n not in 1..100"),
+            ("hit_1000", "n in 1..1000"),
+            ("miss_5000", "miss in 1..5000"),
+            ("bounds_from_vars", "n in lo..hi"),
+            ("chars", "c in 'a'..'z'"),
+            ("in_condition", "n in 1..100 ? 'yes' : 'no'"),
+        ] {
+            let parsed = el.parse(expr, &names, 0).unwrap();
+            group.bench_function(name, |b| {
+                b.iter(|| {
+                    el.evaluate_nodes(parsed.nodes(), black_box(&values))
+                        .unwrap()
+                })
+            });
+            let parsed = untrusted.parse(expr, &names, 0).unwrap();
+            group.bench_function(format!("{name}/untrusted"), |b| {
+                b.iter(|| {
+                    untrusted
+                        .evaluate_nodes(parsed.nodes(), black_box(&values))
+                        .unwrap()
+                })
+            });
+        }
+        group.finish();
+    }
+}
+
+/// Value-size inspection under `untrusted()` with large and nested values.
+fn limits_values(c: &mut Criterion) {
+    let mut group = c.benchmark_group("evaluate/limits_values");
+    let mut values = Values::new();
+    values.insert("big".into(), common::big_list(5_000));
+    values.insert("small".into(), common::big_list(10));
+    values.insert("text".into(), Value::String("lorem ipsum ".repeat(1_000)));
+    values.insert(
+        "nested".into(),
+        Value::list((0..50).map(|i| Value::list((0..20).map(|j| Value::Int(i * 20 + j))))),
+    );
+    let names: Vec<_> = ["big", "small", "text", "nested"]
+        .into_iter()
+        .map(expression_language::Name::new)
+        .collect();
+    for (lname, limits) in [
+        ("default", ExecutionLimits::default()),
+        ("untrusted", ExecutionLimits::untrusted()),
+    ] {
+        let el = ExpressionLanguage::builder()
+            .limits(limits)
+            .build()
+            .unwrap();
+        for (name, expr) in [
+            ("scalar_arith", "1 + 2 * 3 - 4 + 5"),
+            ("count_small", "count(small)"),
+            ("count_big", "count(big)"),
+            (
+                "count_big_x4",
+                "count(big) + count(big) + count(big) + count(big)",
+            ),
+            ("count_nested", "count(nested, 1)"),
+            ("text_contains", "text contains 'zzz'"),
+            ("index_big", "big[4000] + big[10]"),
+            ("array_literal_nested", "[[1, 2], [3, 4], {a: [5, 6]}]"),
+        ] {
+            let parsed = el.parse(expr, &names, 0).unwrap();
+            group.bench_function(format!("{name}/{lname}"), |b| {
+                b.iter(|| {
+                    el.evaluate_nodes(parsed.nodes(), black_box(&values))
+                        .unwrap()
+                })
+            });
+        }
+    }
+    group.finish();
+}
+
 criterion_group! {
     name = benches;
     config = common::config();
-    targets = layers, by_variable_count, limits, arrays, objects, functions, variable_clone
+    targets = layers, by_variable_count, limits, arrays, objects, functions, variable_clone, in_range, limits_values
 }
 criterion_main!(benches);

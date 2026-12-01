@@ -9,7 +9,7 @@ benches/                  Rust benchmarks (Criterion + a counting allocator)
   common/mod.rs             shared fixtures; reads benchmarks/expressions.json
   lexer.rs                  lexer throughput (bytes/s), small and large input, both dialects
   parser.rs                 runtime init, parse from tokens, lex+parse, cold, cached
-  evaluate.rs               evaluation layers (M2), limits, arrays, objects, functions, variable clones
+  evaluate.rs               evaluation layers (M2), limits, arrays, objects, functions, variable clones, `x in a..b`, value inspection under `untrusted()`
   compile.rs                compile(): PHP vs JS source
   concurrency.rs            N threads sharing one ExpressionLanguage (cache mutex contention)
   allocations.rs            allocations and bytes per call (not Criterion: prints a table)
