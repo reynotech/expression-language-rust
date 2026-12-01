@@ -40,6 +40,7 @@ assert_eq!(
 | Optional providers: `MathProvider`, `StringProvider`, `ArrayProvider`, `DateProvider` | ✅ |
 | `Dialect::Js`: JavaScript semantics and JavaScript `compile()` output | ✅ |
 | Static analysis (`analyze`: variables, property paths, calls, definite vs potential dependencies, source spans), `Visitor`, `Node::map` | ✅ |
+| Schema-aware validation (`validate(expr, &Schema)`: typos, arity, argument and operator types, `null` accesses, structured diagnostics with spans), function metadata | ✅ |
 
 ## Usage
 
@@ -245,6 +246,78 @@ assert_eq!(strings.0, ["admin", "staff"]);
 
 Nodes carry no positions; `Parser::parse_with_spans` (on a stream from `Lexer::tokenize_with_spans`) returns a
 side table, `SpanMap`, indexed by the pre-order position of each node, and `Analysis::of_with_spans` uses it.
+
+### Schema validation
+
+`lint` only tells whether an expression is syntactically valid. `ExpressionLanguage::validate` checks it against a
+`Schema` (the variables, object properties and functions you intend to offer) **without evaluating anything**, and
+returns structured `Diagnostic`s: a severity, a stable code, a message, the span in the source (byte and UTF-16
+offsets), the expected and actual `Type` and, for typos, a "did you mean" suggestion. Syntax errors are still `Err`.
+
+```rust
+use expression_language::schema::{Object, Schema, Type};
+use expression_language::{ExpressionLanguage, Severity};
+
+let schema = Schema::new()
+    .number("order.total")
+    .enumeration("order.status", ["open", "closed"])
+    .field("order.items[].price", Type::Number)
+    .optional("user", Type::Object(Object::new().boolean("active").string("name")))
+    .closed(); // undeclared variables and properties are errors
+
+let el = ExpressionLanguage::new();
+
+let source = "order.totl > 100";
+let found = el.validate(source, &schema)?;
+assert_eq!(found[0].code, "EL002");
+assert_eq!(found[0].severity, Severity::Error);
+assert_eq!(found[0].span.unwrap().slice(source), "totl");
+assert_eq!(found[0].suggestion.as_deref(), Some("total"));
+
+// `user` may be null: a warning, unless the expression checks it first
+assert_eq!(el.validate("user.active", &schema)?[0].code, "EL009");
+assert!(el.validate("user && user.active", &schema)?.is_empty());
+assert!(el.validate("user?.active ?? false", &schema)?.is_empty());
+
+// decided by the types
+assert_eq!(el.validate("order.status == 'bogus'", &schema)?[0].code, "EL008");
+# Ok::<(), expression_language::Error>(())
+```
+
+PHP and JavaScript are not statically typed, and validation does not pretend they are. A schema is an opt-in
+declaration; it uses the dialect of the instance to sort what it finds into three groups, and says nothing when it
+cannot tell (`Type::Any` and `Type::Unknown` are valid everywhere, and an open schema accepts what it does not mention):
+
+* **provable failures are errors**: an unknown function, a wrong argument count, `[1] + 1` or `'abc' * 2` in PHP,
+  `x / 0`, a property read on a number or on a value that is always `null`;
+* **sometimes-wrong is a warning**: a possibly-`null` access (`user.active` when `user` is optional), a union where one
+  alternative fails. Short-circuits are followed: `user && user.active`, `user ? user.name : ''`,
+  `user != null && ...`, `user?.name` and `user.name ?? ''` are fine;
+* **implicit coercions are warnings or hints, never errors**: `'5' + 3` is `8` in PHP and `"53"` in JavaScript, and
+  nothing throws on `+` in the JS dialect. An error inside a part that may not run (the right side of `&&`, a branch of
+  `?:`) is reported as a warning.
+
+| Code | Meaning |
+|---|---|
+| `EL001` | unknown variable (closed schema) |
+| `EL002` | unknown property (object that denies extra properties, or any object of a closed schema) |
+| `EL003` | unknown function |
+| `EL004` | wrong number of arguments |
+| `EL005` | argument type mismatch |
+| `EL006` | operator applied to unsuitable or implicitly coerced types, division by a literal zero |
+| `EL007` | deprecated function |
+| `EL008` | comparison that is always true or false by type (`status == 'bogus'` for `'open' \| 'closed'`) |
+| `EL009` | access on a value that may be, or always is, `null` |
+| `EL010` | property, index or method access that the type does not support |
+
+Schemas are built with dotted paths (`order.total`), `[]` for array elements (`items[].price`), nested `Object`s,
+enumerations, unions, `optional` and string-keyed maps; `closed()` rejects what is not declared. Functions are checked
+against the `FunctionSignature` attached to the registered `ExpressionFunction` (`describe`, `param`, `returns`,
+`example`, and the `deterministic`, `pure` and `side_effects` flags, which are metadata only and do not change evaluation)
+or declared with `Schema::function`; the built-ins (`min`, `max`, `count`, `constant`, `enum`, and `now`/`isset` in JS) and
+the four providers carry theirs. `validate` also takes a `ParsedExpression` or a `PreparedExpression`
+(`validate_parsed`). With the `serde` feature `Diagnostic`, `Schema`, `Type` and `FunctionSignature` are serializable;
+the JSON shape is documented in the `diagnostics` and `schema` modules.
 
 ### Cargo features
 

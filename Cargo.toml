@@ -8,7 +8,7 @@ license = "MIT"
 repository = "https://github.com/reynotech/expression-language-rust"
 authors = ["ReynoTECH"]
 readme = "README.md"
-exclude = ["benchmarks/results/", "benchmarks/compare/", "tests/fixtures/", "tools/", "JS_WORKLIST.md", ".gitignore", "fuzz/", ".github/"]
+exclude = ["benchmarks/results/", "benchmarks/compare/", "tests/fixtures/", "tools/", "JS_WORKLIST.md", ".gitignore", "fuzz/", ".github/", "docs/strict-vectors.json"]
 keywords = ["expression", "symfony", "parser", "evaluator", "rules"]
 categories = ["parsing", "template-engine"]
 
@@ -21,7 +21,7 @@ serde_json = { version = "1", optional = true }
 [features]
 default = []
 # Serialization of expression trees (JSON), see `serialized`.
-serde = ["dep:serde", "dep:serde_json"]
+serde = ["dep:serde", "dep:serde_json", "indexmap/serde"]
 
 [dev-dependencies]
 serde_json = "1"

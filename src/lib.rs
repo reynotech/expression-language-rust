@@ -34,6 +34,7 @@ pub mod compiled;
 pub mod compiler;
 pub mod constant;
 pub mod deprecation;
+pub mod diagnostics;
 pub mod error;
 pub mod expression;
 pub mod function;
@@ -46,9 +47,11 @@ pub mod parser;
 pub mod policy;
 pub mod prepared;
 pub mod providers;
+pub mod schema;
 pub mod serialized;
 pub mod span;
 pub mod token;
+pub mod validate;
 pub mod value;
 pub mod visitor;
 
@@ -56,6 +59,7 @@ mod evaluate;
 mod js;
 mod jsops;
 mod pcre;
+mod signatures;
 
 pub use analysis::Analysis;
 pub use cache::{ArrayCache, ExpressionCache};
@@ -63,9 +67,13 @@ pub use compiled::{CompiledExpression, CompiledExpressionLanguage, CompiledExpre
 pub use compiler::Compiler;
 pub use constant::{ConstClass, ConstantFunctionProvider, Constants, EnumCase};
 pub use deprecation::DeprecationHandler;
+pub use diagnostics::{Diagnostic, Severity};
 pub use error::{Error, Result};
 pub use expression::{Expression, ExpressionSource, ParsedExpression};
-pub use function::{Dialect, ExpressionFunction, ExpressionFunctionProvider, Functions};
+pub use function::{
+    Dialect, ExpressionFunction, ExpressionFunctionProvider, FunctionSignature, Functions,
+    Parameter,
+};
 pub use language::{ExpressionLanguage, ExpressionLanguageBuilder};
 pub use lexer::Lexer;
 pub use limits::{
@@ -76,6 +84,7 @@ pub use node::{ArrayNode, ConstantNode, GetAttrNode, GetAttrType, Node};
 pub use parser::{Name, Parser, IGNORE_UNKNOWN_FUNCTIONS, IGNORE_UNKNOWN_VARIABLES};
 pub use policy::{AccessKind, AccessPolicy};
 pub use prepared::PreparedExpression;
+pub use schema::{Schema, Type};
 pub use serialized::SerializedParsedExpression;
 pub use span::{Span, SpanMap};
 pub use token::{Token, TokenStream, TokenType, TokenValue};

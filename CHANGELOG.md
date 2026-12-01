@@ -29,9 +29,42 @@ All notable changes to this project are documented here. The format follows
   (it was O(n) per hit). `ArrayCache<K, V>` now requires `K: Clone`. Cache keys are opaque strings: an
   `ExpressionCache` adapter that needs a restricted alphabet (PSR-6) must encode them itself (`cache::rawurlencode`
   is public).
+* **Cheaper reads of large values** (`benchmarks/RESULTS.md`, "Optimisations"; results, errors and the budget charged are
+  unchanged, checked against naive oracles in `tests/optimizations.rs`):
+  * `Array` is copy-on-write: its storage is shared by clones and copied by the first write, so **`Array::clone` is O(1)**
+    and `Value` is 24 bytes instead of 80. Reading a variable, passing it to a function or comparing it no longer copies
+    it: `count(big)` on 10,000 integers 109 µs → 12 µs (the rest is `count()` walking the elements), `big` 92 µs → 19 ns,
+    `9999 in big` 121 → 21 µs, `max(big)` 134 → 22 µs. The public API of `Array` and `Value` is unchanged
+    (including `Debug`); arrays of a literal or a range are built in one go (`1..1000` 77 → 25 µs, `[1, 2, ...]` 2x).
+    Variables used as operands (`text contains 'x'`, `a ~ b`, `a == b`) are borrowed instead of cloned
+    (`text ~ '!'` on 64 KiB 4.2 → 1.3 µs).
+  * `x in a..b` / `x not in a..b` does not build the range when it is a run of integers (every PHP integer range, JS
+    ranges of integral numbers): `n in 1..100` 4.7 µs → 47 ns, `n in 1..1000` 45 µs → 48 ns, 0 allocations. The range is
+    still validated first, so the range cap, array and size limits, `Error::Limit` figures and every error are the same, and
+    the size of the array that would have been built is still charged to `max_total_size`. Float and character ranges are
+    built as before.
+  * The size inspection of `ExecutionLimits::untrusted()` no longer allocates (it used a heap stack for every value): the
+    profile costs 1.2x the default one on `rule_complex` instead of 1.6x, with the same allocations (11 instead of 26), and
+    the size of an array is remembered until it changes, so reading a big variable again is not walked again.
 
 ### Added
 
+* **Schema-aware validation** (opt-in, nothing is evaluated):
+  * `ExpressionLanguage::validate(expr, &Schema) -> Result<Vec<Diagnostic>>` (syntax errors stay `Err`, like `lint`) and
+    `validate_parsed` for `ParsedExpression` / `PreparedExpression::parsed()`. It uses the dialect of the instance to
+    separate provable failures (errors) from implicit coercions and uncertainty (warnings and hints), follows the
+    short-circuits (`a && a.b`, `?:`, `??`, `?.`, `isset` in JS) and says nothing when types are `Any` or unknown.
+  * `schema` module: `Schema` builder (dotted paths, `[]` elements, nested `Object`s, enumerations, unions, optionals,
+    maps, `closed()`, declared functions) and the `Type` model (`Any`, `Unknown`, `Null`, `Boolean`, `Integer`, `Float`,
+    `Number`, `String`, `Array`, `Object`, `Enum`, `Optional`, `Union`).
+  * `diagnostics` module: `Diagnostic { severity, code, message, span, expected, actual, suggestion }` with stable codes
+    `EL001`-`EL010` (`CODES`, `explain`), "did you mean" suggestions from the crate's Levenshtein distance, `Display`, and
+    `Serialize`/`Deserialize` behind `serde` (JSON shape documented).
+  * Function metadata: `FunctionSignature` and `Parameter` (name, type, optional, variadic, default, return type, examples,
+    description) attached with `ExpressionFunction::{describe, param, no_params, returns, example, deterministic, pure,
+    side_effects, with_signature}` / read with `ExpressionFunction::signature()`. The `deterministic`, `pure` and
+    `side_effects` flags are metadata for later constant folding and do not change evaluation. The built-ins and the
+    math, string, array and date providers carry metadata. The `serde` feature now also enables `indexmap/serde`.
 * **Static analysis and AST introspection** (work without evaluating):
   * `ExpressionLanguage::analyze(expr) -> Analysis` and `Analysis::of(&Node)`: variables (first-use order, `??` guard),
     static property and index paths (`order.total`, `items[0].price`, `rows[].id`, null-safe forms), functions, methods

@@ -27,11 +27,15 @@ pub(crate) fn php_function<E>(name: &'static str, evaluator: E) -> ExpressionFun
 where
     E: Fn(&[Value]) -> Result<Value> + Send + Sync + 'static,
 {
-    ExpressionFunction::new(
+    let function = ExpressionFunction::new(
         name,
         move |args| format!("{}({})", name, args.join(", ")),
         move |_: &Values, args: &[Value]| evaluator(args),
-    )
+    );
+    match crate::signatures::provider(name) {
+        Some(signature) => function.with_signature(signature),
+        None => function,
+    }
 }
 
 /// Lossy conversion of PHP (byte) strings back to Rust strings.
