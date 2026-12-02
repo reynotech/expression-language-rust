@@ -72,8 +72,8 @@ fuzz_target!(|data: &[u8]| {
         let guarded_name = dump1.contains(" ?? null");
         let skip = guarded_name
             || match dialect {
-                Dialect::Php => dump1.contains("INF") || dump1.contains("NAN"),
                 Dialect::Js => !js_dump_is_checkable(&dump1),
+                _ => dump1.contains("INF") || dump1.contains("NAN"),
             };
         if !skip {
             match el.parse(dump1.as_str(), &names, 0) {

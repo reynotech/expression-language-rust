@@ -12,6 +12,11 @@ use crate::ops::float_repr;
 use crate::pcre;
 use crate::value::{Key, Value};
 
+/// The error of `compile()` in the Strict dialect.
+pub(crate) fn strict_compile_error() -> Error {
+    Error::Logic("The Strict dialect does not support compile().".into())
+}
+
 const GET_ATTR_CLASS: &str = "\\Symfony\\Component\\ExpressionLanguage\\Node\\GetAttrNode";
 
 /// Accumulates generated source.
@@ -49,8 +54,12 @@ impl<'a> Compiler<'a> {
         self
     }
 
-    /// Compiles a node into the current source.
+    /// Compiles a node into the current source. The Strict dialect has no
+    /// compiled form: it is an [`Error::Logic`].
     pub fn compile(&mut self, node: &Node) -> Result<&mut Self> {
+        if self.functions.dialect() == Dialect::Strict {
+            return Err(strict_compile_error());
+        }
         compile_node(node, self)?;
         Ok(self)
     }

@@ -24,6 +24,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+* **Breaking (intentional, pre-1.0): `Dialect` is `#[non_exhaustive]`.** It gained the `Strict` variant (see "Added"), and
+  new dialects may appear in minor versions, so an exhaustive `match` on `Dialect` in downstream code needs a wildcard
+  arm (`_ => ...`). Nothing else about `Php` and `Js` changes: their results, errors, cache namespaces and fixtures are
+  byte-identical (the differential suites run unmodified).
 * **Faster cache hits (benchmarks: 1.28 µs → 0.35 µs for `a * 2 + b - 3`).** The parsed-expression cache key is no
   longer percent-encoded (it dominated 60-80% of a cache-hit `evaluate()`), and `ArrayCache` is an O(1) LRU
   (it was O(n) per hit). `ArrayCache<K, V>` now requires `K: Clone`. Cache keys are opaque strings: an
@@ -49,6 +53,31 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+* **`Dialect::Strict`: a dialect for business rules** (specification: `docs/strict-dialect.md`; 626 normative test vectors:
+  `docs/strict-vectors.json`, run by `tests/strict.rs`). It reuses the `Php` lexer, parser and precedence, and replaces the
+  value semantics (new module `strictops`, one dispatch point in the evaluator; the `Php` and `Js` paths are untouched):
+  * no implicit conversion between kinds: `'5' + 3`, `'a' ~ 1`, `null + 1`, `5 & '3'`, `123 contains 2` and `1 matches '/1/'`
+    are `TypeError`s; only `int` widens to `float`; `==`/`!=` (and `===`/`!==`, which are aliases) are total and `false`
+    across kinds (`0 == false`, `'1' == 1`), with `int`/`float` compared exactly; `<`, `>` need two numbers or two
+    strings (strings by code point);
+  * only a `bool` is a condition (`!`, `and`, `or`, `xor`, `? :` raise `TypeError` otherwise) and these operators return a `bool`;
+  * checked integer arithmetic (`ArithmeticError` on overflow, a negative integer exponent and shift counts outside
+    `0..63`), `/` always returns a `float` (`intdiv()` for integer division), `%` takes integers, no `NaN` or infinity
+    can result, and a non-finite float coming from the host is a `ValueError` when an operator consumes it;
+  * absence is explicit: an undefined variable, a missing array key and an unknown property are errors; `??` and `?.` are
+    the only ways to look through `null`; hash keys are never normalised (`'12'` stays a string key); `3..1` is empty and
+    ranges take integers only; `matches` returns a `bool`;
+  * `?:` is a syntax error, an integer literal outside the 64-bit range and a non-finite float literal are syntax errors
+    (`-9223372036854775808` is folded to the smallest `int`);
+  * built-ins `min`, `max`, `count`, `len` (code points), `str`, `int`, `float`, `intdiv`, `floor`, `ceil`, `round`
+    (no `constant()`/`enum()`; the providers are host code and keep coercing like PHP);
+  * `compile()` returns `Error::Logic("The Strict dialect does not support compile().")` and `precompile` leaves every
+    Strict expression out; `parse`, `lint`, `analyze`, `prepare`, `evaluate_many*`, limits, budget, cancellation and the
+    access policy work as in the other dialects, and the cache namespace includes the dialect;
+  * `validate` reports what Strict rejects as `EL006` errors (arithmetic, `~`, bitwise and string operators on kinds
+    they do not accept) and types `/` as `float` and `matches` as `boolean`.
+  New API: `Dialect::Strict`, `Key::strict_from_value`. `set_dialect`, `with_dialect`, `builder().dialect()` swap the
+  built-ins both ways. The fuzz targets run all three dialects.
 * **Schema-aware validation** (opt-in, nothing is evaluated):
   * `ExpressionLanguage::validate(expr, &Schema) -> Result<Vec<Diagnostic>>` (syntax errors stay `Err`, like `lint`) and
     `validate_parsed` for `ParsedExpression` / `PreparedExpression::parsed()`. It uses the dialect of the instance to

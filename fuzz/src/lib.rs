@@ -10,7 +10,12 @@ use expression_language::*;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-pub const DIALECTS: [Dialect; 2] = [Dialect::Php, Dialect::Js];
+pub const DIALECTS: [Dialect; 3] = [Dialect::Php, Dialect::Js, Dialect::Strict];
+
+/// The position of `dialect` in [`DIALECTS`].
+fn index(dialect: Dialect) -> usize {
+    DIALECTS.iter().position(|d| *d == dialect).unwrap_or(0)
+}
 
 /// An evaluation under `untrusted()` finishes in milliseconds; this only has to
 /// catch a hang (libFuzzer's own `-timeout` is the second net).
@@ -93,16 +98,16 @@ fn quiet() -> DeprecationHandler {
 
 /// The shared engines: strict limits, every provider.
 pub fn untrusted(dialect: Dialect) -> &'static ExpressionLanguage {
-    static ENGINES: OnceLock<[ExpressionLanguage; 2]> = OnceLock::new();
+    static ENGINES: OnceLock<[ExpressionLanguage; 3]> = OnceLock::new();
     let engines = ENGINES.get_or_init(|| DIALECTS.map(|d| build(d, ExecutionLimits::untrusted())));
-    &engines[usize::from(dialect == Dialect::Js)]
+    &engines[index(dialect)]
 }
 
 /// Engines for the parser: the strict profile except for the syntax-tree depth, which is
 /// raised towards the parser's own cap (a debug or sanitizer build overflows the stack
 /// before 256 levels, so not all the way).
 pub fn deep_parser(dialect: Dialect) -> &'static ExpressionLanguage {
-    static ENGINES: OnceLock<[ExpressionLanguage; 2]> = OnceLock::new();
+    static ENGINES: OnceLock<[ExpressionLanguage; 3]> = OnceLock::new();
     let engines = ENGINES.get_or_init(|| {
         DIALECTS.map(|d| {
             build(
@@ -115,7 +120,7 @@ pub fn deep_parser(dialect: Dialect) -> &'static ExpressionLanguage {
             )
         })
     });
-    &engines[usize::from(dialect == Dialect::Js)]
+    &engines[index(dialect)]
 }
 
 fn build(dialect: Dialect, limits: ExecutionLimits) -> ExpressionLanguage {
@@ -145,8 +150,8 @@ pub fn check_tokens(stream: &TokenStream, dialect: Dialect, text: &str) {
     let tokens = stream.tokens();
     assert_eq!(tokens.last().map(|t| t.kind), Some(TokenType::Eof));
     let limit = match dialect {
-        Dialect::Php => text.len(),
         Dialect::Js => text.encode_utf16().count(),
+        _ => text.len(),
     } + 1;
     let mut previous = 0;
     for token in tokens {

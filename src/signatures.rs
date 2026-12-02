@@ -41,8 +41,93 @@ fn count(mode: Type) -> FunctionSignature {
     )
 }
 
+/// The signatures of the built-ins of the Strict dialect: what they accept is
+/// exactly what the parameters say (there is no weak-mode coercion).
+fn strict_builtin(name: &str) -> Option<FunctionSignature> {
+    let rounding = |describe: &str, example: &str| {
+        pure(
+            FunctionSignature::new()
+                .describe(describe)
+                .param(req("num", Type::Number))
+                .returns(Type::Integer),
+            example,
+        )
+    };
+    Some(match name {
+        "min" | "max" => pure(
+            FunctionSignature::new()
+                .describe(if name == "min" {
+                    "The smallest of several numbers or strings, or of the values of an array (all numbers or all strings)."
+                } else {
+                    "The largest of several numbers or strings, or of the values of an array (all numbers or all strings)."
+                })
+                .param(req("value", Type::Any))
+                .param(req("values", Type::Any).variadic())
+                .returns(Type::Any),
+            if name == "min" {
+                "min(1, 2, 3)"
+            } else {
+                "max([1, 2, 3])"
+            },
+        ),
+        "count" => pure(
+            FunctionSignature::new()
+                .describe("The number of elements of an array.")
+                .param(req("value", Type::array(Type::Any)))
+                .returns(Type::Integer),
+            "count([1, 2, 3])",
+        ),
+        "len" => pure(
+            FunctionSignature::new()
+                .describe("The number of Unicode code points of a string.")
+                .param(req("value", Type::String))
+                .returns(Type::Integer),
+            "len('héllo')",
+        ),
+        "str" => pure(
+            FunctionSignature::new()
+                .describe("A string, boolean or number as a string (floats in plain notation, always with a fractional digit).")
+                .param(req(
+                    "value",
+                    Type::union([Type::String, Type::Number, Type::Boolean]),
+                ))
+                .returns(Type::String),
+            "str(1.5)",
+        ),
+        "int" => pure(
+            FunctionSignature::new()
+                .describe("An integer from an integer, an integral float or a decimal integer string.")
+                .param(req("value", Type::union([Type::String, Type::Number])))
+                .returns(Type::Integer),
+            "int('42')",
+        ),
+        "float" => pure(
+            FunctionSignature::new()
+                .describe("A float from a number or a decimal number string.")
+                .param(req("value", Type::union([Type::String, Type::Number])))
+                .returns(Type::Float),
+            "float('1.5')",
+        ),
+        "intdiv" => pure(
+            FunctionSignature::new()
+                .describe("The integer division of two integers, truncated toward zero.")
+                .param(req("num1", Type::Integer))
+                .param(req("num2", Type::Integer))
+                .returns(Type::Integer),
+            "intdiv(7, 2)",
+        ),
+        "floor" => rounding("A number rounded toward negative infinity, as an integer.", "floor(2.7)"),
+        "ceil" => rounding("A number rounded toward positive infinity, as an integer.", "ceil(2.1)"),
+        "round" => rounding("A number rounded half away from zero, as an integer.", "round(2.5)"),
+        _ => return None,
+    })
+}
+
 /// The signature of a built-in function of `dialect`.
 pub(crate) fn builtin(name: &str, dialect: Dialect) -> Option<FunctionSignature> {
+    if dialect == Dialect::Strict {
+        return strict_builtin(name);
+    }
     Some(match name {
         "min" | "max" => pure(
             FunctionSignature::new()

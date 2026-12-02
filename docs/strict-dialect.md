@@ -1,11 +1,17 @@
-# `Dialect::Strict`: specification (draft)
+# `Dialect::Strict`: specification
 
-Status: **draft for review. Nothing in this document is implemented.** It specifies a third dialect for the
-`expression-language` crate, next to `Dialect::Php` (Symfony semantics) and `Dialect::Js` (the TypeScript port).
-`Php` and `Js` are not touched by anything below; every rule is about `Strict` only.
+Status: **implemented** (branch `p0-hardening`; unreleased, see the `CHANGELOG`). Value rules: `src/strictops.rs`
+(one dispatch point in `src/evaluate.rs`); parse-time checks S5.1-S5.3: `src/parser.rs`; registration of the built-ins:
+`ExpressionLanguage::{with_dialect, set_dialect, builder}` in `src/language.rs`; vectors and properties: `tests/strict.rs`.
+All 626 vectors pass. Every recommendation of section 23 was accepted and implemented (see "Resolution of the open
+questions" there). It specifies a third dialect for the `expression-language` crate, next to `Dialect::Php`
+(Symfony semantics) and `Dialect::Js` (the TypeScript port). `Php` and `Js` are not touched by anything below; every rule
+is about `Strict` only (the differential suites, the fixtures and the benchmarks of those dialects run unchanged).
 
-Machine-readable companion: [`strict-vectors.json`](strict-vectors.json) (626 normative test vectors). Where this
-text and the vectors disagree, that is a bug in one of them: report it, do not pick a winner silently.
+Machine-readable companion: [`strict-vectors.json`](strict-vectors.json) (626 normative test vectors, run by
+`tests/strict.rs`). Where this text and the vectors disagree, that is a bug in one of them: report it, do not pick a
+winner silently. (Implementation review: no vector contradicts the text; the one inconsistency of the text itself is
+noted at the end of section 8.3.)
 
 Contents: [1 Goals](#1-goals-and-principles) · [2 Conventions](#2-conventions) ·
 [3 PHP / JS / Strict table](#3-what-changes-php-js-strict) · [4 Value model](#4-value-model) ·
@@ -339,6 +345,11 @@ chosen because:
 The result is `true` iff some **value** of the array is `==` to the needle by S8.1. Keys are never searched.
 Mixed-kind arrays are fine and never raise: `1 in ['a', 2, 1]` is `true`. `1 in [1.0]` is `true`
 (`Php`: `false`, because its `in` is `in_array(..., true)`). `not in` is the negation.
+
+Note on the text: principle 2 in section 1 lists `in` among the operators that are "total by design". It is total over
+the *needle and the elements* (any kinds, never an error); the *haystack* must be an array, as stated above and as the
+vectors `coll-061`..`coll-064` fix. The implementation follows this section and the vectors. `x in a..b` (a range, a
+run of integers) is answered without building the range, with the same charges, limits and errors.
 
 ### 8.4 `===` and `!==`
 
@@ -727,6 +738,16 @@ Order for property reads: policy check, then existence (so `AccessDenied` is rep
 | `Undefined array key` on open data; `int()`/`float()` string parse failures | R | n/a | |
 | `Limit`, `Cancelled`, `AccessDenied`, host function errors | R | n/a | |
 
+**Status of this section in the implementation.** `validate` in a Strict instance reports as `EL006` *errors* the operand
+kinds that sections 10, 11 and 12 reject, for the operators `+ - * / % ** ~ & | ^ << >>`, unary `- + ~`, `matches`,
+`contains`, `starts with`, `ends with` (including `%` and the bit operators on a `float`), and types the results as in
+the second table below for those operators (`/` is `float`, `matches` is `boolean`). It never reports anything for a
+valid Strict expression. **TODO (not implemented, so `validate` is silent there):** non-`bool` conditions of
+`not ! and or xor ? :`; `in` with a non-array right side beyond the existing `EL010`/`EL006` check; `<`, `>`, `<=`, `>=`
+and `..` kind pairs; the Strict `EL008` rule for `==` across kinds (the `Php` rule is used, so `'1' == 1` is not
+flagged); the `FunctionSignature`s of the built-ins are the strict ones (`len(string)`, `count(array)`...) and are
+checked as for any function; the constant-folding codes `EL011`-`EL014`.
+
 The proposed codes are suggestions pending the `validate` owner; codes, once allocated, never change meaning.
 `FunctionSignature`s (`signatures.rs`) today "describe what the implementations accept (PHP 8 weak-mode coercion
 included)": Strict needs its own table for section 15 with the strict kinds (`len(string)`, `count(array)`, ...), and `validate` in
@@ -790,7 +811,8 @@ Strict-only function (`str`, `int`, `float`, `len`, `intdiv`, `floor`, `ceil`, `
 `i64::MIN`, hash keys). Of the error vectors, 51 also fail under `Php` with the identical message (the *reused* messages of
 section 16); the rest differ by design. The rows of the section 3 table were also run on PHP 8.5 and Node 24 for the raw operators.
 
-Harness sketch (for `tests/strict_vectors.rs`, using the existing `serde_json` dev-dependency):
+Harness sketch (the real one is `tests/strict.rs`, which also runs every vector through `prepare` and checks that the
+outcome is the same; it uses the existing `serde_json` dev-dependency):
 
 ```rust
 // for each vector in docs/strict-vectors.json (skip entries with "api"; handle those in tests/strict_api.rs)
@@ -920,6 +942,30 @@ so stored rules can be pinned to the semantics they were validated under.
 
 Each with a recommendation; the spec above implements the recommendation.
 
+**Resolution of the open questions: every recommendation was accepted and is implemented** (Q1 cross-kind `==` is `false`;
+Q2 `===`/`!==` are aliases; Q3 `/` is always a `float` and `intdiv` exists; Q4 descending ranges are empty; Q5 literal keys
+are never normalised, `Key::strict_from_value`; Q6 an undefined variable is an error; Q7 non-finite floats are checked per
+operator; Q8 `compile()` is unsupported, `Error::Logic`; Q9 `Dialect` is `#[non_exhaustive]` (a breaking change recorded in
+the `CHANGELOG`, made in the same unreleased version as the variant, not in a release of its own); Q10 no `Strict*Provider`s,
+the providers are not registered in Strict; Q11 no string indexing; Q12 no `has_key`/`fmod`; Q13 `?:` is a syntax error;
+Q14 a dialect, in `src/strictops.rs` behind one dispatch point; Q15 `str(float)` is shortest positional; Q16 `i64::MIN` is
+folded; Q17 code points; Q18 `xor` is kept; Q19 `tests/strict.rs` consumes the file; Q20 `precompile` leaves Strict out).
+
+Where the text left a detail open, the implementation took this reading (none of them contradicts a vector):
+
+* `min`/`max` error `{B}`: the first value, after the first, whose class (number, string, other) differs from the first
+  value's; when the first value is neither a number nor a string, the second value (or the first one again for a
+  one-element array): `max([true])` is "... bool and bool given".
+* The receiver of a method call is never absent: `x.m() ?? d` with `x` undefined is `Undefined variable "x".` (and with `x`
+  `null`, "non-object", S7.1.4); a property or index chain under `??` absorbs an undefined base variable (S7.1.2).
+* The literal in S5.2/S5.3 messages is the source text of the token, separators included (`9_223_372_036_854_775_808`).
+* `in` with a `float` needle and an integer range is true when the float is integral and inside the range.
+* A host float that is non-finite is checked by `str`, `int`, `float`, `floor`, `ceil`, `round`, `min`, `max`, unary `-`/`+`,
+  arithmetic and ordering (4.2.2); `==`, `!=`, `in` and reading a variable never inspect it.
+* `Dialect::is_strict()` was not added.
+* The fuzz targets (`fuzz/`) run the three dialects; the "`Ok(Float)` is finite" invariant is asserted when the input values
+  are finite.
+
 | # | Question | Recommendation |
 |---|---|---|
 | Q1 | Cross-kind `==`: `false` (chosen) or `Err(Type)`? | `false`, with `EL008` as the safety net in `validate`. Revisit only if real corpora show silent `false` bugs that a schema did not catch; then add a **per-instance flag** rather than a new dialect. |
@@ -940,7 +986,7 @@ Each with a recommendation; the spec above implements the recommendation.
 | Q16 | `i64::MIN` literal folding (S5.2). | Keep the fold: otherwise the smallest `int` cannot be written and `dump` could not round-trip. |
 | Q17 | Strings: code point order and length (chosen) vs UTF-16 (`Js`) or bytes (`Php`). | Code points: the only one that is not an artefact of a host runtime; equals bytewise UTF-8 order, so it is also cheap. |
 | Q18 | Should `Strict` keep `xor`? | Keep: part of the shared grammar; only booleans. |
-| Q19 | Where do the vectors live and who runs them? | `docs/strict-vectors.json`, consumed by `tests/strict_vectors.rs`; shipped in the repository but excluded from the crate package like `tests/fixtures/`. A second consumer (a JS or PHP port) can reuse the file as is. |
+| Q19 | Where do the vectors live and who runs them? | `docs/strict-vectors.json`, consumed by `tests/strict.rs`; shipped in the repository but excluded from the crate package like `tests/fixtures/`. A second consumer (a JS or PHP port) can reuse the file as is. |
 | Q20 | `Dialect::Strict` and `CompiledExpressionLanguage`: left out vs error. | Left out silently (existing contract), plus a doc note; an error would break code that decorates any instance generically. |
 
 ---

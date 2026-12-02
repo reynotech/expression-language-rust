@@ -832,12 +832,39 @@ impl fmt::Debug for ExpressionFunction {
 /// [`Dialect::Php`] (the default) is Symfony's: PHP value semantics and
 /// `compile()` emitting PHP source. [`Dialect::Js`] follows the TypeScript
 /// port (`typescript-expression-language`): JavaScript value semantics and
-/// `compile()` emitting JavaScript source.
+/// `compile()` emitting JavaScript source. [`Dialect::Strict`] is a dialect
+/// for business rules: the syntax of `Php`, but no implicit conversion
+/// between kinds (`'5' + 3` is an error, `0 == false` is `false`, only a
+/// `bool` is a condition), checked integer arithmetic and no `compile()`; see
+/// `docs/strict-dialect.md`.
+///
+/// The enum is `#[non_exhaustive]`: new dialects may appear in minor versions,
+/// so a `match` needs a wildcard arm.
+///
+/// ```
+/// use expression_language::{Dialect, ExpressionLanguage, Values};
+///
+/// let strict = ExpressionLanguage::with_dialect(Dialect::Strict);
+/// assert_eq!(strict.dialect(), Dialect::Strict);
+/// assert!(strict.evaluate("'5' + 3", &Values::new()).is_err());
+///
+/// let name = match strict.dialect() {
+///     Dialect::Php => "php",
+///     Dialect::Js => "js",
+///     Dialect::Strict => "strict",
+///     _ => "other",
+/// };
+/// assert_eq!(name, "strict");
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Dialect {
     #[default]
     Php,
     Js,
+    /// Business-rule semantics: no implicit conversions, see the type
+    /// documentation.
+    Strict,
 }
 
 /// Registered functions, in registration order, plus the [`Dialect`] the
@@ -901,14 +928,20 @@ pub trait ExpressionFunctionProvider {
 
 /// The functions available in every [`ExpressionLanguage`](crate::ExpressionLanguage):
 /// `constant`, `min`, `max`, `count` and `enum` (plus `now` and `isset` in the
-/// [`Dialect::Js`] dialect). `constant` and `enum` are deprecated in favour of a
+/// [`Dialect::Js`] dialect; the [`Dialect::Strict`] dialect has `min`, `max`,
+/// `count`, `len`, `str`, `int`, `float`, `intdiv`, `floor`, `ceil` and `round`
+/// instead). `constant` and `enum` are deprecated in favour of a
 /// [`ConstantFunctionProvider`](crate::constant::ConstantFunctionProvider).
 pub(crate) fn builtin_functions(
     constants: &Constants,
     dialect: Dialect,
 ) -> Vec<ExpressionFunction> {
-    if dialect == Dialect::Js {
-        return with_builtin_signatures(js_builtin_functions(constants), dialect);
+    match dialect {
+        Dialect::Js => return with_builtin_signatures(js_builtin_functions(constants), dialect),
+        Dialect::Strict => {
+            return with_builtin_signatures(crate::strictops::builtin_functions(), dialect)
+        }
+        _ => {}
     }
     let deprecation = |name: &str| {
         format!(

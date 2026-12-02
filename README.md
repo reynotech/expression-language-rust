@@ -39,6 +39,7 @@ assert_eq!(
 | `SerializedParsedExpression` / `ParsedExpression::serialize` | ✅ behind the `serde` feature |
 | Optional providers: `MathProvider`, `StringProvider`, `ArrayProvider`, `DateProvider` | ✅ |
 | `Dialect::Js`: JavaScript semantics and JavaScript `compile()` output | ✅ |
+| `Dialect::Strict`: no implicit conversions, checked integer arithmetic, explicit absence, no `compile()` (see "Strict dialect") | ✅ |
 | Static analysis (`analyze`: variables, property paths, calls, definite vs potential dependencies, source spans), `Visitor`, `Node::map` | ✅ |
 | Schema-aware validation (`validate(expr, &Schema)`: typos, arity, argument and operator types, `null` accesses, structured diagnostics with spans), function metadata | ✅ |
 
@@ -123,6 +124,56 @@ assert_eq!(el.compile("a + 1", &["a".into()])?, "(a + 1)");
 
 The JS operators are verified against Node.js (`tools/js-oracle`), the PHP ones against PHP
 (`tools/php-oracle`).
+
+### Strict dialect
+
+`Dialect::Strict` is for business rules: expressions stored in a database and evaluated against records, where a
+wrong answer is worse than an error. It speaks the PHP syntax (same lexer, parser and precedence) but converts
+nothing implicitly: a wrong kind is an error, never a silent result.
+
+```rust
+use expression_language::*;
+
+let el = ExpressionLanguage::with_dialect(Dialect::Strict);
+let none = Values::new();
+
+// no coercions: PHP says 8, JavaScript says "53", Strict says no
+assert!(matches!(el.evaluate("'5' + 3", &none), Err(Error::Type(_))));
+assert_eq!(el.evaluate("0 == false", &none)?, Value::Bool(false));   // equality is total and false across kinds
+assert!(el.evaluate("'0' ? 1 : 2", &none).is_err());                 // only a bool is a condition
+
+// checked arithmetic, a stable result kind
+assert!(matches!(el.evaluate("9223372036854775807 + 1", &none), Err(Error::Arithmetic(_))));
+assert_eq!(el.evaluate("6 / 2", &none)?, Value::Float(3.0));         // `/` is always a float
+assert_eq!(el.evaluate("intdiv(7, 2)", &none)?, Value::Int(3));
+
+// explicit conversions and explicit absence
+assert_eq!(el.evaluate("'n=' ~ str(1)", &none)?, Value::from("n=1"));
+assert_eq!(el.evaluate("int('42') + 1", &none)?, Value::Int(43));
+assert_eq!(el.evaluate("user?.name ?? 'anonymous'", &Values::from_iter([("user".to_owned(), Value::Null)]))?, Value::from("anonymous"));
+assert!(el.evaluate("{a: 1}['b']", &none).is_err());                // a missing key is an error, not null
+
+// the rest of the machinery is shared: limits, policy, prepare, analyze, lint, validate
+let rule = el.prepare("price * qty > 100", &[Name::new("price"), Name::new("qty")])?;
+let record = Values::from_iter([("price".to_owned(), Value::Int(30)), ("qty".to_owned(), Value::Int(4))]);
+assert_eq!(rule.evaluate(&record)?, Value::Bool(true));
+# Ok::<(), Error>(())
+```
+
+What differs from `Php`/`Js`, in short (the full specification, with the open questions and how they were decided, is
+[`docs/strict-dialect.md`](docs/strict-dialect.md), and its 626 vectors, [`docs/strict-vectors.json`](docs/strict-vectors.json),
+run in `tests/strict.rs`):
+
+- `+ - * / % ** ~ & | ^ << >> < > <= >= .. matches contains` take exactly the kinds they name; `~` joins strings
+  only (`'a' ~ str(1)`); `in` needs an array; `a..b` takes integers and is empty when `a > b`.
+- `int` overflow, a negative integer exponent and shift counts outside `0..63` are `ArithmeticError`; no `NaN` or
+  infinity can result; integer literals out of the 64-bit range and `?:` are syntax errors.
+- Undefined variables, missing keys and unknown properties are errors; `??` and `?.` are the only way through `null`.
+  `===`/`!==` are aliases of `==`/`!=` (`1 === 1.0` is `true`).
+- Built-ins: `min`, `max`, `count`, `len` (code points), `str`, `int`, `float`, `intdiv`, `floor`, `ceil`, `round`.
+  The function providers are host code and keep their PHP-like coercions: allow-list them with an `AccessPolicy`.
+- `compile()` is not supported (`Error::Logic`) and `precompile` leaves Strict expressions out: the PHP source of
+  `a + b` would coerce, which is exactly what this dialect exists to avoid.
 
 ### Untrusted expressions: limits, policy, cancellation
 
@@ -348,7 +399,7 @@ the JSON shape is documented in the `diagnostics` and `schema` modules.
 - Ranges (`a..b`) are capped at 1,000,000 elements (PHP: 2³⁰).
 - Strings are UTF-8; PHP byte strings that are not valid UTF-8 are converted lossily (`strrev` / `substr` cutting a
   multibyte character return U+FFFD).
-- Unknown properties, variables or array keys evaluate to `null` (PHP emits a warning).
+- Unknown properties, variables or array keys evaluate to `null` (PHP emits a warning); in the Strict dialect they are errors.
 - `CompiledExpressionLanguage`: precompiled data lives in memory (`CompiledExpressions`) instead of a `require`d
   file; `dump_compiled()` does generate the same PHP file as Symfony.
 - `DateProvider` has no time-zone database: only `UTC`, offsets and abbreviations work; `strtotime` returns

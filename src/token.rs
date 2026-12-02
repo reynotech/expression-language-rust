@@ -103,8 +103,8 @@ impl Token {
     /// a missing cursor (`0`) is blank and a missing value reads `null`.
     pub fn display(&self, dialect: Dialect) -> String {
         match dialect {
-            Dialect::Php => self.to_string(),
             Dialect::Js => self.to_string_js(),
+            Dialect::Php | Dialect::Strict => self.to_string(),
         }
     }
 

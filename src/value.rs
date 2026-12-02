@@ -39,6 +39,29 @@ impl Key {
         })
     }
 
+    /// The key an `int` or a `string` names, with no conversion: `'12'` stays
+    /// the string key `"12"` (the [`Dialect::Strict`](crate::Dialect::Strict)
+    /// rule, where [`from_value`](Self::from_value) would make it `12`).
+    /// Any other kind is a `TypeError`.
+    ///
+    /// ```
+    /// use expression_language::{Key, Value};
+    ///
+    /// assert_eq!(Key::strict_from_value(&Value::from("12")).unwrap(), Key::Str("12".into()));
+    /// assert_eq!(Key::strict_from_value(&Value::Int(12)).unwrap(), Key::Int(12));
+    /// assert!(Key::strict_from_value(&Value::Float(1.0)).is_err());
+    /// ```
+    pub fn strict_from_value(value: &Value) -> Result<Key> {
+        match value {
+            Value::Int(i) => Ok(Key::Int(*i)),
+            Value::String(s) => Ok(Key::Str(s.clone())),
+            other => Err(Error::Type(format!(
+                "Cannot access offset of type {} on array",
+                other.type_name()
+            ))),
+        }
+    }
+
     #[allow(clippy::should_implement_trait)]
     /// A string key, normalised (`"12"` becomes `Int(12)`).
     pub fn from_str(s: &str) -> Key {

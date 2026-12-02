@@ -111,6 +111,20 @@ impl ExpressionLanguage {
     }
 
     /// A new instance speaking the given [`Dialect`].
+    ///
+    /// ```
+    /// use expression_language::{Dialect, ExpressionLanguage, Value, Values};
+    ///
+    /// let php = ExpressionLanguage::with_dialect(Dialect::Php);
+    /// let js = ExpressionLanguage::with_dialect(Dialect::Js);
+    /// let strict = ExpressionLanguage::with_dialect(Dialect::Strict);
+    /// let none = Values::new();
+    /// assert_eq!(php.evaluate("'5' + 3", &none), Ok(Value::Int(8)));
+    /// assert_eq!(js.evaluate("'5' + 3", &none), Ok(Value::from("53")));
+    /// assert!(strict.evaluate("'5' + 3", &none).is_err());
+    /// // the explicit way
+    /// assert_eq!(strict.evaluate("int('5') + 3", &none), Ok(Value::Int(8)));
+    /// ```
     pub fn with_dialect(dialect: Dialect) -> Self {
         let mut el = Self::new();
         el.install_dialect(dialect);
@@ -118,15 +132,17 @@ impl ExpressionLanguage {
     }
 
     /// Switches the registry to `dialect` and (re)registers the built-ins of
-    /// that dialect (`now` and `isset` exist in [`Dialect::Js`] only).
+    /// that dialect: `now` and `isset` exist in [`Dialect::Js`] only, and
+    /// [`Dialect::Strict`] has its own set (`len`, `str`, `int`, `float`,
+    /// `intdiv`, `floor`, `ceil`, `round` and no `constant()` / `enum()`).
     fn install_dialect(&mut self, dialect: Dialect) {
         if self.functions.dialect() == dialect {
             return;
         }
         let functions = Arc::make_mut(&mut self.functions);
-        if functions.dialect() == Dialect::Js {
-            functions.shift_remove("now");
-            functions.shift_remove("isset");
+        // the built-ins of the dialect that goes away
+        for function in builtin_functions(&self.constants, functions.dialect()) {
+            functions.shift_remove(function.name());
         }
         functions.set_dialect(dialect);
         for (index, function) in builtin_functions(&self.constants, dialect)
@@ -186,8 +202,23 @@ impl ExpressionLanguage {
         Ok(el)
     }
 
-    /// Compiles an expression to PHP source (see [`Compiler`]).
+    /// Compiles an expression to PHP source (see [`Compiler`]), or to
+    /// JavaScript in the [`Dialect::Js`] dialect. The [`Dialect::Strict`]
+    /// dialect has no compiled form: it fails with [`Error::Logic`].
+    ///
+    /// ```
+    /// use expression_language::{Dialect, Error, ExpressionLanguage};
+    ///
+    /// let strict = ExpressionLanguage::with_dialect(Dialect::Strict);
+    /// assert_eq!(
+    ///     strict.compile("1 + 2", &[]),
+    ///     Err(Error::Logic("The Strict dialect does not support compile().".into()))
+    /// );
+    /// ```
     pub fn compile(&self, expression: impl ExpressionSource, names: &[Name]) -> Result<String> {
+        if self.functions.dialect() == Dialect::Strict {
+            return Err(crate::compiler::strict_compile_error());
+        }
         let parsed = self.parse(expression, names, 0)?;
         let mut compiler = Compiler::new(&self.functions);
         compiler.compile(parsed.nodes())?;

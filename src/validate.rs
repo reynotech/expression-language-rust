@@ -213,6 +213,7 @@ fn run(
 ) -> Vec<Diagnostic> {
     let mut checker = Checker {
         js: functions.dialect() == Dialect::Js,
+        strict: functions.dialect() == Dialect::Strict,
         schema,
         functions,
         spans,
@@ -306,6 +307,9 @@ struct Operands<'n> {
 
 struct Checker<'a> {
     js: bool,
+    /// The Strict dialect: no implicit conversion, so a kind that an operator
+    /// does not accept is a definite error.
+    strict: bool,
     schema: &'a Schema,
     functions: &'a Functions,
     spans: Option<&'a SpanMap>,
@@ -466,6 +470,12 @@ impl Checker<'_> {
                 self.check_operand(operator, "*", &atoms, &[], ty, operand_index);
                 self.numeric_result("*", &atoms, &atoms)
             }
+            "~" if self.strict => {
+                self.require("~", ty, operand_index, "an integer", |a| {
+                    matches!(a, Atom::Int | Atom::Num)
+                });
+                Type::Integer
+            }
             "~" => {
                 let atoms = self.atoms(ty);
                 if !self.js {
@@ -525,6 +535,32 @@ impl Checker<'_> {
                 Type::Boolean
             }
             "+" | "-" | "*" | "/" | "%" | "**" => self.arithmetic(operator, &lt, &rt, &operands),
+            "~" if self.strict => {
+                for (ty, at) in [(&lt, left_index), (&rt, right_index)] {
+                    self.require("~", ty, at, "a string", Atom::is_string);
+                }
+                Type::String
+            }
+            "&" | "|" | "^" | "<<" | ">>" if self.strict => {
+                for (ty, at) in [(&lt, left_index), (&rt, right_index)] {
+                    self.require(operator, ty, at, "an integer", |a| {
+                        matches!(a, Atom::Int | Atom::Num)
+                    });
+                }
+                Type::Integer
+            }
+            "matches" if self.strict => {
+                for (ty, at) in [(&lt, left_index), (&rt, right_index)] {
+                    self.require("matches", ty, at, "a string", Atom::is_string);
+                }
+                Type::Boolean
+            }
+            "contains" | "starts with" | "ends with" if self.strict => {
+                for (ty, at) in [(&lt, left_index), (&rt, right_index)] {
+                    self.require(operator, ty, at, "a string", Atom::is_string);
+                }
+                Type::Boolean
+            }
             "~" => {
                 if !self.js {
                     for (ty, at) in [(&lt, left_index), (&rt, right_index)] {
@@ -715,6 +751,17 @@ impl Checker<'_> {
     /// The type of an arithmetic operation.
     fn numeric_result(&self, operator: &str, la: &[Atom], ra: &[Atom]) -> Type {
         let dynamic = la.iter().chain(ra).any(|a| *a == Atom::Dyn);
+        if self.strict {
+            let all =
+                |atoms: &[Atom], atom: Atom| !atoms.is_empty() && atoms.iter().all(|a| *a == atom);
+            return match operator {
+                "%" => Type::Integer,
+                "/" => Type::Float,
+                _ if all(la, Atom::Int) && all(ra, Atom::Int) => Type::Integer,
+                _ if all(la, Atom::Float) || all(ra, Atom::Float) => Type::Float,
+                _ => Type::Number,
+            };
+        }
         if self.js {
             if operator != "+" {
                 return Type::Number;
@@ -782,6 +829,19 @@ impl Checker<'_> {
 
     fn arithmetic_verdict(&self, operator: &str, atom: &Atom, other: &[Atom]) -> Verdict {
         use Severity::{Hint, Warning};
+        if self.strict {
+            return match atom {
+                Atom::Dyn | Atom::Num | Atom::Int => Verdict::Fine,
+                Atom::Float if operator == "%" => {
+                    Verdict::Fatal("`%` takes integers only in the Strict dialect".into())
+                }
+                Atom::Float => Verdict::Fine,
+                other => Verdict::Fatal(format!(
+                    "the Strict dialect does not convert {} to a number",
+                    describe(other)
+                )),
+            };
+        }
         if self.js {
             return match atom {
                 Atom::Null => Verdict::Note(Hint, "null is treated as 0".into()),
@@ -840,6 +900,34 @@ impl Checker<'_> {
             )),
             _ => Verdict::Fine,
         }
+    }
+
+    /// Strict dialect: the operand must be of the kinds `accept` allows (or
+    /// not known); anything else is a definite error.
+    fn require(
+        &mut self,
+        operator: &str,
+        ty: &Type,
+        index: usize,
+        wanted: &str,
+        accept: fn(&Atom) -> bool,
+    ) {
+        let verdicts: Vec<Verdict> = self
+            .atoms(ty)
+            .iter()
+            .map(|a| {
+                if *a == Atom::Dyn || accept(a) {
+                    Verdict::Fine
+                } else {
+                    Verdict::Fatal(format!(
+                        "the Strict dialect needs {} here, not {}",
+                        wanted,
+                        describe(a)
+                    ))
+                }
+            })
+            .collect();
+        self.report_operand(operator, ty, verdicts, index);
     }
 
     /// Turns the verdicts on the atoms of an operand into one diagnostic.

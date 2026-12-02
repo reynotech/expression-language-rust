@@ -9,6 +9,7 @@ use crate::node::{GetAttrNode, GetAttrType, Node};
 use crate::ops;
 use crate::pcre::RegexLimits;
 use crate::policy::{AccessPolicy, UNKNOWN_SEGMENT};
+use crate::strictops;
 use crate::value::{ArrayBuilder, Key, Value, Values};
 use std::borrow::Cow;
 
@@ -72,7 +73,7 @@ impl Node {
                         ctx.budget.inspect(v)?;
                         Ok(v.clone())
                     }
-                    None => Ok(Value::Null),
+                    None => missing_variable(ctx, name),
                 }
             }
             Node::Constant(c) => {
@@ -104,7 +105,12 @@ impl Node {
     fn eval_node(&self, ctx: &EvalContext<'_>) -> Result<Value> {
         match self {
             Node::Constant(c) => Ok(c.value.clone()),
-            Node::Name(name) => Ok(ctx.values.get(name).cloned().unwrap_or(Value::Null)),
+            // the one dispatch point of the Strict dialect (see `strictops`)
+            _ if ctx.functions.dialect() == Dialect::Strict => strictops::eval_node(self, ctx),
+            Node::Name(name) => match ctx.values.get(name) {
+                Some(v) => Ok(v.clone()),
+                None => Ok(Value::Null),
+            },
             Node::NullCoalescedName(_) => Ok(Value::Null),
             Node::Unary { operator, node } => {
                 let value = node.evaluate_with(ctx)?;
@@ -168,7 +174,23 @@ fn evaluate_unary(operator: &str, value: Value, js: bool) -> Result<Value> {
     }
 }
 
-fn evaluate_function(name: &str, arguments: &[Node], ctx: &EvalContext<'_>) -> Result<Value> {
+/// A variable that is not in the values: `null`, except in the Strict
+/// dialect, where reading it is an error.
+#[cold]
+#[inline(never)]
+pub(crate) fn missing_variable(ctx: &EvalContext<'_>, name: &str) -> Result<Value> {
+    if ctx.functions.dialect() == Dialect::Strict {
+        Err(strictops::undefined_variable(name))
+    } else {
+        Ok(Value::Null)
+    }
+}
+
+pub(crate) fn evaluate_function(
+    name: &str,
+    arguments: &[Node],
+    ctx: &EvalContext<'_>,
+) -> Result<Value> {
     if ctx.policy.restricts_functions() {
         ctx.policy.check_function(name)?;
     }
@@ -204,7 +226,7 @@ fn evaluate_array(a: &crate::node::ArrayNode, ctx: &EvalContext<'_>) -> Result<V
 /// values instead of being cloned (it is charged and measured exactly as
 /// [`Node::evaluate_with`] charges a variable): the operators only look at
 /// their operands, and a long string is not copied to be searched.
-fn operand<'v>(node: &Node, ctx: &EvalContext<'v>) -> Result<Cow<'v, Value>> {
+pub(crate) fn operand<'v>(node: &Node, ctx: &EvalContext<'v>) -> Result<Cow<'v, Value>> {
     let Node::Name(name) = node else {
         return node.evaluate_with(ctx).map(Cow::Owned);
     };
@@ -219,14 +241,14 @@ fn operand<'v>(node: &Node, ctx: &EvalContext<'v>) -> Result<Cow<'v, Value>> {
                 ctx.budget.inspect(v)?;
                 Ok(Cow::Borrowed(v))
             }
-            None => Ok(Cow::Owned(Value::Null)),
+            None => missing_variable(ctx, name).map(Cow::Owned),
         }
     } else {
         ctx.budget.tick()?;
-        Ok(ctx
-            .values
-            .get(name)
-            .map_or(Cow::Owned(Value::Null), Cow::Borrowed))
+        match ctx.values.get(name) {
+            Some(v) => Ok(Cow::Borrowed(v)),
+            None => missing_variable(ctx, name).map(Cow::Owned),
+        }
     }
 }
 
@@ -435,12 +457,12 @@ fn evaluate_binary<'v>(
 /// crate's own tests, which compare it with the plain evaluation.
 #[cfg(not(test))]
 #[inline(always)]
-fn in_range_fast_path() -> bool {
+pub(crate) fn in_range_fast_path() -> bool {
     true
 }
 
 #[cfg(test)]
-fn in_range_fast_path() -> bool {
+pub(crate) fn in_range_fast_path() -> bool {
     !tests::NAIVE_IN_RANGE.with(std::cell::Cell::get)
 }
 
@@ -519,14 +541,14 @@ fn is_zero(r: &Value, js: bool) -> bool {
     }
 }
 
-fn attribute_name(g: &GetAttrNode) -> String {
+pub(crate) fn attribute_name(g: &GetAttrNode) -> String {
     match &g.attribute {
         Node::Constant(c) => ops::to_php_string(&c.value).unwrap_or_default(),
         _ => String::new(),
     }
 }
 
-fn attribute_is_null_safe(g: &GetAttrNode) -> bool {
+pub(crate) fn attribute_is_null_safe(g: &GetAttrNode) -> bool {
     matches!(&g.attribute, Node::Constant(c) if c.is_null_safe)
 }
 
@@ -557,12 +579,12 @@ fn access_path(node: &Node) -> String {
 }
 
 /// `path.name` for the member a [`GetAttrNode`] reads.
-fn member_path(g: &GetAttrNode, name: &str) -> String {
+pub(crate) fn member_path(g: &GetAttrNode, name: &str) -> String {
     format!("{}.{}", access_path(&g.node), name)
 }
 
 /// A key of an offset read, as the name the policy sees.
-fn key_name(key: &Value) -> String {
+pub(crate) fn key_name(key: &Value) -> String {
     ops::to_php_string(key).unwrap_or_default()
 }
 
@@ -905,7 +927,11 @@ pub(crate) mod tests {
         let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
         let mut compared = 0;
         let mut errors = 0;
-        for dialect in [crate::Dialect::Php, crate::Dialect::Js] {
+        for dialect in [
+            crate::Dialect::Php,
+            crate::Dialect::Js,
+            crate::Dialect::Strict,
+        ] {
             let el = ExpressionLanguage::with_dialect(dialect);
             for _ in 0..4_000 {
                 let mut values = Values::new();
@@ -980,7 +1006,11 @@ pub(crate) mod tests {
             }
         };
         let mut compared = 0;
-        for dialect in [crate::Dialect::Php, crate::Dialect::Js] {
+        for dialect in [
+            crate::Dialect::Php,
+            crate::Dialect::Js,
+            crate::Dialect::Strict,
+        ] {
             let el = ExpressionLanguage::with_dialect(dialect);
             for _ in 0..4_000 {
                 let mut values = Values::new();
@@ -1008,13 +1038,17 @@ pub(crate) mod tests {
                 compared += 1;
             }
         }
-        assert_eq!(compared, 8_000);
+        assert_eq!(compared, 12_000);
     }
 
     /// The cap of the size accounting is replayed exactly, whatever is left of the budget.
     #[test]
     fn in_range_total_size_errors_report_the_same_total() {
-        for dialect in [crate::Dialect::Php, crate::Dialect::Js] {
+        for dialect in [
+            crate::Dialect::Php,
+            crate::Dialect::Js,
+            crate::Dialect::Strict,
+        ] {
             let el = ExpressionLanguage::with_dialect(dialect);
             let mut values = Values::new();
             values.insert("n".into(), Value::Int(3));

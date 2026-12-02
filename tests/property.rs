@@ -792,8 +792,8 @@ fn exercise(dialect: Dialect, input: &str) {
             assert!(tokens.len() <= 2049, "more tokens than the limit allows");
             assert_eq!(tokens.last().map(|t| t.kind), Some(TokenType::Eof));
             let limit = match dialect {
-                Dialect::Php => input.len(),
                 Dialect::Js => input.encode_utf16().count(),
+                _ => input.len(),
             } + 1;
             let mut previous = 0;
             for token in tokens {
@@ -1054,8 +1054,8 @@ proptest! {
         for d in DIALECTS {
             let el = shared_engine(d, Kind::Untrusted);
             let expected = match d {
-                Dialect::Php => s.clone(),
                 Dialect::Js => js_safe(&s),
+                _ => s.clone(),
             };
             let got = el.evaluate(quote(&s, d).as_str(), &Values::new());
             prop_assert_eq!(got, Ok(Value::String(expected)), "{:?}: {:?}", d, s);

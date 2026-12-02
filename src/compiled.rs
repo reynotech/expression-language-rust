@@ -339,6 +339,11 @@ impl CompiledExpressionLanguage {
         I::Item: ExpressionSource,
     {
         let functions = self.inner.functions();
+        // a Strict expression has no compiled form: every one is left out and
+        // evaluated by the decorated instance (which applies the Strict parse checks)
+        if functions.dialect() == crate::function::Dialect::Strict {
+            return CompiledExpressions::default();
+        }
         let parser = Parser::from_functions(functions, default_handler());
 
         let mut methods: Vec<String> = Vec::new();

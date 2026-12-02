@@ -17,6 +17,10 @@
 //! Expressions can also be *compiled* to PHP source (like Symfony does),
 //! linted, and extended with custom functions via [`ExpressionFunction`].
 //!
+//! Three [`Dialect`]s are available: `Php` (Symfony, the default), `Js` (the
+//! TypeScript port) and `Strict`, which converts nothing implicitly and is meant
+//! for business rules (`docs/strict-dialect.md`).
+//!
 //! [Symfony ExpressionLanguage]: https://symfony.com/doc/current/components/expression_language.html
 
 #![forbid(unsafe_code)]
@@ -60,6 +64,7 @@ mod js;
 mod jsops;
 mod pcre;
 mod signatures;
+mod strictops;
 
 pub use analysis::Analysis;
 pub use cache::{ArrayCache, ExpressionCache};

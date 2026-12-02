@@ -29,10 +29,11 @@ Nothing below is released until it has tests, documentation and (when it touches
 
 ## P2 — only if P1 shows the need
 
-- Schema-aware validation (`validate(expr, &schema)`), function metadata (arguments, purity, determinism).
-- A `Strict` dialect (no implicit coercions) with its own written semantics and tests.
+- ✅ Schema-aware validation (`validate(expr, &schema)`), function metadata (arguments, purity, determinism).
+- ✅ A `Strict` dialect (no implicit coercions) with its own written semantics and tests: `Dialect::Strict`,
+  [`docs/strict-dialect.md`](docs/strict-dialect.md), 626 vectors in `tests/strict.rs`.
 - Further bindings (PHP via ext-php-rs, Python via PyO3, C ABI), each versioned independently.
-- Optimisations justified by benchmarks.
+- ✅ Optimisations justified by benchmarks (shared arrays, borrowed operands, `x in a..b` without building the range).
 
 ## P3 — exploratory
 
@@ -44,7 +45,8 @@ Nothing below is released until it has tests, documentation and (when it touches
 ## Not justified yet (deliberately deferred)
 
 - A `ValueSemantics` trait with dynamic dispatch: the two dialects are branches in a handful of functions;
-  a trait would add indirection without removing duplication. Revisit when a third dialect (`Strict`) exists.
+  a trait would add indirection without removing duplication. The third dialect (`Strict`) exists now and lives in its own
+  module (`strictops`) behind a single dispatch point in the evaluator, still without a trait: revisit if a fourth appears.
 - Splitting into a workspace before the WASM crate exists (the move is cheap later and breaking publish layout
   now has no benefit).
 - **WebAssembly / npm package.** Removed from P1: it is worth building only when a concrete consumer exists (for

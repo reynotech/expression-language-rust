@@ -428,6 +428,17 @@ fn match_number(b: &[u8], i: usize) -> Option<usize> {
     Some(end)
 }
 
+/// The source text of the number literal that starts at byte `offset` of
+/// `expression` (separators included), as the PHP lexer reads it.
+pub(crate) fn number_literal_at(expression: &str, offset: usize) -> Option<&str> {
+    let b = expression.as_bytes();
+    if offset >= b.len() {
+        return None;
+    }
+    let end = match_number(b, offset)?;
+    expression.get(offset..end)
+}
+
 /// `0 + "12"` in PHP: an int when it fits, a float otherwise.
 fn parse_number(text: &str) -> TokenValue {
     let is_float = text.contains(['.', 'e', 'E']);

@@ -22,6 +22,16 @@ fuzz_target!(|data: &[u8]| {
         let started = Instant::now();
         let el = untrusted(dialect);
         let (first, report) = el.evaluate_with_report(text.as_str(), &values);
+        // Strict never produces a NaN or an infinity from finite operands (a host float can be
+        // either, and reading a variable returns it as it is)
+        let finite_inputs = values
+            .values()
+            .all(|v| !matches!(v, Value::Float(f) if !f.is_finite()));
+        if dialect == Dialect::Strict && finite_inputs {
+            if let Ok(Value::Float(f)) = &first {
+                assert!(f.is_finite(), "{dialect:?}: non-finite result for {text:?}");
+            }
+        }
         assert!(
             report.operations <= el.limits().max_operations.unwrap() + 1,
             "{} operations charged ({dialect:?}) for {text:?}",

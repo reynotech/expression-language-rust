@@ -43,7 +43,9 @@
 //!   [`ExpressionLanguage::evaluate_nodes`] does (and like a `Name` node
 //!   always did): where `evaluate` fails at parse time with `Variable "x" is
 //!   not valid.`, the prepared expression goes on with `null`. `x ?? 1` is
-//!   `1` either way;
+//!   `1` either way. In the [`Dialect::Strict`] dialect it is *undefined*,
+//!   which is not `null`: reading it is an `Error::Runtime`
+//!   (`Undefined variable "x".`) and only `??` looks through it;
 //! * extra values that the expression does not read are ignored;
 //! * a name declared with [`Name::aliased`] is looked up in the values by its
 //!   *compiled* name, exactly as [`ExpressionLanguage::parse`] produces it.

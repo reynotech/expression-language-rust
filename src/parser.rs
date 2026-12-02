@@ -311,7 +311,7 @@ impl Parser {
         // a node tree is at most one level deeper than its number of tokens
         // (the JS dialect counts the tokens, as the source text of a stream is optional)
         let size = match self.dialect {
-            Dialect::Php => ctx.stream.expression().len(),
+            Dialect::Php | Dialect::Strict => ctx.stream.expression().len(),
             Dialect::Js => ctx.stream.tokens().len(),
         };
         if self.nesting_cap <= size {
@@ -474,6 +474,53 @@ impl Context<'_> {
         self.parser.dialect == Dialect::Js
     }
 
+    fn is_strict(&self) -> bool {
+        self.parser.dialect == Dialect::Strict
+    }
+
+    /// The value of a number or string token. In the Strict dialect an
+    /// integer literal must fit an `int` and a float literal must be finite
+    /// (the other dialects turn them into floats, silently).
+    fn literal_value(&self, token: &Token) -> Result<Value> {
+        if self.is_strict() && token.kind == TokenType::Number {
+            if let TokenValue::Float(f) = token.value {
+                let text = crate::lexer::number_literal_at(
+                    self.stream.expression(),
+                    token.cursor.saturating_sub(1),
+                )
+                .unwrap_or("");
+                if text.contains(['.', 'e', 'E']) {
+                    if !f.is_finite() {
+                        return Err(self.err(
+                            format!("The float literal \"{}\" is out of range", text),
+                            token.cursor,
+                        ));
+                    }
+                } else {
+                    return Err(self.err(
+                        format!(
+                            "The integer literal \"{}\" is out of the 64-bit range",
+                            text
+                        ),
+                        token.cursor,
+                    ));
+                }
+            }
+        }
+        Ok(token_to_value(&token.value))
+    }
+
+    /// Whether the current token is the literal `9223372036854775808`, which
+    /// is only valid as the direct operand of a unary `-` (`i64::MIN`).
+    fn at_min_int_magnitude(&self) -> bool {
+        let token = self.cur();
+        if token.kind != TokenType::Number || !matches!(token.value, TokenValue::Float(_)) {
+            return false;
+        }
+        crate::lexer::number_literal_at(self.stream.expression(), token.cursor.saturating_sub(1))
+            .is_some_and(|text| text.replace('_', "") == "9223372036854775808")
+    }
+
     fn expect_punct(&mut self, p: &str, message: Option<&str>) -> Result<()> {
         self.expect(TokenType::Punctuation, Some(p), message)
     }
@@ -585,6 +632,12 @@ impl Context<'_> {
         if token.kind == TokenType::Operator {
             if let Some(precedence) = unary_operator(token.str_value()) {
                 self.stream.next()?;
+                if self.is_strict() && token.str_value() == "-" && self.at_min_int_magnitude() {
+                    // `-9223372036854775808` is the smallest integer
+                    self.stream.next()?;
+                    self.mark(start, None);
+                    return self.parse_postfix_expression(Node::constant(i64::MIN), start);
+                }
                 let expr = self.parse_expression(precedence)?;
                 let node = Node::unary(token.str_value(), expr);
                 self.mark(start, Some(start));
@@ -612,8 +665,15 @@ impl Context<'_> {
         while self.cur_is_punct("?") {
             self.enter_nesting_level()?;
             let operator_at = self.pos();
+            let question_cursor = self.cur().cursor;
             self.stream.next()?;
             let (expr2, expr3);
+            if self.is_strict() && self.cur_is_punct(":") {
+                return Err(self.err(
+                    "The \"?:\" operator is not available in the Strict dialect",
+                    question_cursor,
+                ));
+            }
             if !self.cur_is_punct(":") {
                 let e2 = self.parse_expression(0)?;
                 if self.cur_is_punct(":") {
@@ -721,9 +781,10 @@ impl Context<'_> {
                 }
             }
             TokenType::Number | TokenType::String => {
+                let value = self.literal_value(&token)?;
                 self.stream.next()?;
                 self.mark_token(start);
-                return Ok(Node::constant(token_to_value(&token.value)));
+                return Ok(Node::constant(value));
             }
             _ => {
                 let array = if token.test(TokenType::Punctuation, Some("[")) {
@@ -788,9 +849,10 @@ impl Context<'_> {
                 TokenType::String | TokenType::Name | TokenType::Number
             ) {
                 let at = self.pos();
+                let value = self.literal_value(&current)?;
                 self.stream.next()?;
                 self.mark_token(at);
-                Node::constant(token_to_value(&current.value))
+                Node::constant(value)
             } else if current.test(TokenType::Punctuation, Some("(")) {
                 self.parse_expression(0)?
             } else {
