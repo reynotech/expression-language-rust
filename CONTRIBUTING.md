@@ -12,12 +12,16 @@ Thanks for helping. A few rules keep the project trustworthy:
 
 ## Workflow
 
+There is no hosted CI for now: run these checks before merging.
+
 ```sh
 cargo fmt --all
 cargo clippy --all-targets --all-features -- -D warnings
 EXPRESSION_LANGUAGE_REQUIRE_FIXTURES=1 cargo test --all-features
 cargo test --no-default-features
 cargo check --target wasm32-unknown-unknown
+cargo +1.85 check --all-features --all-targets
+cargo bench --all-features --benches -- --test   # each benchmark once, without measuring
 ```
 
 The differential fixtures (`tests/fixtures/`) are produced by the real implementations. Regenerate or verify them
@@ -34,8 +38,8 @@ trips, PHP/JS agreement on integer arithmetic) must hold for generated expressio
 - `cargo test --test property` (add `--features serde` for the serialization properties) runs the `proptest`
   suite in a few seconds; `PROPTEST_CASES=5000 cargo test --test property` digs deeper. A failing case is shrunk and
   saved in `tests/property.proptest-regressions`: commit that file together with the fix.
-- `fuzz/` holds the cargo-fuzz targets (nightly): see [`fuzz/README.md`](fuzz/README.md). CI runs them weekly
-  (`.github/workflows/fuzz.yml`). Run the one matching your change for a minute before sending a lexer, parser,
+- `fuzz/` holds the cargo-fuzz targets (nightly): see [`fuzz/README.md`](fuzz/README.md).
+  Run the one matching your change for a minute before sending a lexer, parser,
   evaluator, compiler or serialization change.
 - A crash, hang or property failure becomes a test in `tests/regressions.rs` with the smallest input; while the
   bug is open it is `#[ignore = "known bug: <ID>"]` (`cargo test --test regressions -- --ignored` lists them).

@@ -2,7 +2,6 @@
 
 [![crates.io](https://img.shields.io/crates/v/expression-language.svg)](https://crates.io/crates/expression-language)
 [![docs.rs](https://docs.rs/expression-language/badge.svg)](https://docs.rs/expression-language)
-[![CI](https://github.com/reynotech/expression-language-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/reynotech/expression-language-rust/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/reynotech/expression-language-rust/blob/main/LICENSE)
 [![MSRV 1.85](https://img.shields.io/badge/MSRV-1.85-informational.svg)](https://github.com/reynotech/expression-language-rust/blob/main/STABILITY.md#minimum-supported-rust-version)
 

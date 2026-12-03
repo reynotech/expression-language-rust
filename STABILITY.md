@@ -81,7 +81,7 @@ The references are:
 
 ## Minimum supported Rust version
 
-The MSRV is **1.85** (`rust-version` in `Cargo.toml`) and is checked in CI.
+The MSRV is **1.85** (`rust-version` in `Cargo.toml`) and is checked with `cargo +1.85 check --all-features --all-targets`.
 
 * Raising it happens only in a minor release, never in a patch release, and is listed in the changelog.
 * It is raised when a dependency or a language feature justifies it, not on a schedule.

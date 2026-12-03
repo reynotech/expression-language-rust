@@ -8,8 +8,8 @@ Nothing below is released until it has tests, documentation and (when it touches
 | Item | State |
 |---|---|
 | Technical audit | ✅ `AUDIT.md` |
-| CI: Linux/Windows/macOS, stable + MSRV 1.85, feature matrix, clippy, rustfmt, docs, `cargo package`, wasm build | ✅ `.github/workflows/ci.yml` |
-| Differential fixtures: reproducible (`tools/regen-fixtures.sh [--check]`), missing fixtures fail CI | ✅ |
+| Hosted CI | removed for now; the checks in `CONTRIBUTING.md` are run by hand |
+| Differential fixtures: reproducible (`tools/regen-fixtures.sh [--check]`), missing fixtures can be made to fail | ✅ |
 | Cache isolation (dialect, registry, flags, names) | ✅ `tests/cache_isolation.rs` |
 | Execution limits, deterministic budget, cancellation, access policy | 🚧 |
 | Remove global side effects (panic hook), `Error` `#[non_exhaustive]`, `forbid(unsafe_code)` | 🚧 |
@@ -51,7 +51,7 @@ Nothing below is released until it has tests, documentation and (when it touches
   now has no benefit).
 - **WebAssembly / npm package.** Removed from P1: it is worth building only when a concrete consumer exists (for
   instance a rules screen in a Quasar/Vue app that must evaluate the PHP dialect client-side). The core keeps the door
-  open: it builds for `wasm32-unknown-unknown` (checked in CI) and the clock is injectable. When it is picked up it
+  open: it builds for `wasm32-unknown-unknown` (`cargo check --target wasm32-unknown-unknown`) and the clock is injectable. When it is picked up it
   needs a defined `Value` ⇄ JS mapping (NaN, ±Infinity, -0, BigInt, `undefined`, integer precision) and a separate crate,
   because JS callbacks are not `Send + Sync` and the core must not be weakened for them.
 - Tokio or any async runtime: cancellation is an `Arc<AtomicBool>` token.

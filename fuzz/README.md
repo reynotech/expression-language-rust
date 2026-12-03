@@ -28,8 +28,7 @@ cargo +nightly fuzz run parser -- -jobs=4 -workers=4   # parallel
 ```
 
 Run these from the repository root (or from `fuzz/`). A crash is written to
-`fuzz/artifacts/<target>/crash-*` (`timeout-*` for a hang, `oom-*` for memory, `slow-unit-*` for a slow input);
-the weekly workflow (`.github/workflows/fuzz.yml`) uploads that directory as an artifact.
+`fuzz/artifacts/<target>/crash-*` (`timeout-*` for a hang, `oom-*` for memory, `slow-unit-*` for a slow input).
 
 ### Input format
 
@@ -60,7 +59,7 @@ python3 tools/make-fuzz-corpus.py --serialized
 The seeds (`fuzz/corpus/<target>/seed-*`) are about a thousand expressions taken from the syntax
 fixtures (`tests/fixtures/syntax.expected.json`, checked against real Symfony) and from the string literals of the
 Rust ports of the Symfony PHP tests and of the TypeScript tests (`tests/*.rs`), plus a few dozen serialized trees
-for `serialized` (`seed-json-*`). The same sources always give the same seeds. CI generates them on every run.
+for `serialized` (`seed-json-*`). The same sources always give the same seeds.
 
 ```sh
 python3 tools/make-fuzz-corpus.py              # rebuild the seed-* files (content-addressed names)

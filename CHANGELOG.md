@@ -34,7 +34,7 @@ All notable changes to this project are documented here. The format follows
   `wasm32-unknown-unknown`: they read the new injectable clock (`clock::set_time_source`) and return a runtime error
   when no clock is available.
 * Differential fixtures: reproducible (`tools/regen-fixtures.sh [--check]`, pinned Symfony revision), a missing
-  fixture is a failure when `EXPRESSION_LANGUAGE_REQUIRE_FIXTURES=1` (set in CI), and a machine-specific path no longer
+  fixture is a failure when `EXPRESSION_LANGUAGE_REQUIRE_FIXTURES=1` (set it when verifying a change), and a machine-specific path no longer
   leaks into the PHP fixtures.
 
 ### Changed
@@ -135,13 +135,10 @@ All notable changes to this project are documented here. The format follows
     `Parser::parse_with_spans` and `Parser::parse_with_variables_and_spans`: a side table with the source span of every
     node, keyed by pre-order index. `Node` and the existing `parse` functions are unchanged.
 * `#![forbid(unsafe_code)]`, minimum supported Rust version **1.85** (`rust-version`).
-* CI (Linux, Windows, macOS; stable and MSRV; default / no-default / all features; debug and release; clippy,
-  rustfmt, docs, `cargo package`, wasm32), a differential-fixtures workflow, and a scheduled quality workflow
-  (coverage, mutation testing, `cargo-audit`, `cargo-deny`, Miri).
 * `AUDIT.md`, `ROADMAP.md`, `SECURITY.md`, `CONTRIBUTING.md`.
 * `ExpressionFunction::new_fallible`, `ExpressionFunction::try_compile`.
 * Criterion benchmarks, allocation counting and PHP/Node comparison harness (`benches/`, `benchmarks/`).
-* `proptest` property tests, `cargo-fuzz` targets (`fuzz/`) and a weekly fuzz workflow.
+* `proptest` property tests, `cargo-fuzz` targets (`fuzz/`).
 * **Prepared expressions (audit M2).** `ExpressionLanguage::prepare` / `prepare_with_flags` return a
   `PreparedExpression` (`prepared` module; cheap `Clone`, `Send + Sync`): the parsed expression, its declared variable
   names and a snapshot of the functions, limits, access policy and dialect of the instance. `evaluate`,
