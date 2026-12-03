@@ -5,6 +5,7 @@
 //! than `UTC` are not supported (there is no tz database).
 
 use super::date::{civil_from_days, day_of_week, days_from_civil, days_in_month, floor_div};
+use super::zones::ZONES;
 use regex::{Captures, Regex};
 use std::sync::OnceLock;
 
@@ -54,6 +55,8 @@ pub(crate) struct Parsed {
     pub s: i64,
     pub us: i64,
     pub have_time: bool,
+    /// A second four digit number was already read as the year.
+    year_from_time: bool,
     pub have_date: bool,
     pub have_zone: u32,
     pub have_relative: bool,
@@ -74,6 +77,7 @@ impl Parsed {
             s: UNSET,
             us: UNSET,
             have_time: false,
+            year_from_time: false,
             have_date: false,
             have_zone: 0,
             have_relative: false,
@@ -86,6 +90,7 @@ impl Parsed {
 
     fn unhave_time(&mut self) {
         self.have_time = false;
+        self.year_from_time = false;
         self.h = 0;
         self.i = 0;
         self.s = 0;
@@ -195,7 +200,8 @@ fn rules() -> &'static Vec<(R, Regex)> {
         let year4 = r"[0-9]{4}";
         let monthtext = r"(?:january|february|march|april|may|june|july|august|september|october|november|december|sept|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)";
         let monthabbr = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sept|sep|oct|nov|dec)";
-        let daytext = r"(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tues|tue|wednes|wed|thurs|thur|thu|fri|sat)";
+        // timelib's day names: plurals first, as the first alternative that matches wins
+        let daytext = r"(?:sundays|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tue|wed|thu|fri|sat)";
         let relnum = r"(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth)";
         let reltext = r"(?:next|last|previous|this)";
         let unit = format!(
@@ -209,7 +215,7 @@ fn rules() -> &'static Vec<(R, Regex)> {
             min = min,
             sec = sec
         );
-        let tzc = r"(?:gmt)?[+-](?:(?:[01][0-9]|2[0-4])(?::?[0-5][0-9]){2}|(?:2[0-4]|[01]?[0-9])(?::?[0-5]?[0-9])?)";
+        let tzc = r"(?-i:GMT)?[+-](?:(?:[01][0-9]|2[0-4])(?::?[0-5][0-9]){2}|(?:2[0-4]|[01]?[0-9])(?::?[0-5]?[0-9])?)";
         let tzn = r"(?-i:[A-Z][a-z]+(?:[_/-][A-Za-z]+)+)|\(?[a-z]{1,6}\)?";
         let defs: Vec<(R, String)> = vec![
             (R::Yesterday, "yesterday".into()),
@@ -265,7 +271,12 @@ fn rules() -> &'static Vec<(R, Regex)> {
             ),
             (
                 R::DateSlash,
-                format!(r"(?P<y>{year4})/(?P<m>{month})/(?P<d>{day})/?", year4 = year4, month = month, day = day),
+                format!(r"(?P<y>{year4})/(?P<m>{month})/(?P<d>{day})", year4 = year4, month = month, day = day),
+            ),
+            // a trailing slash is only accepted after a two digit month and day
+            (
+                R::DateSlash,
+                format!(r"(?P<y>{year4})/(?P<m>{monthlz})/(?P<d>{daylz})/", year4 = year4, monthlz = monthlz, daylz = daylz),
             ),
             (
                 R::IsoDate2,
@@ -347,7 +358,7 @@ fn rules() -> &'static Vec<(R, Regex)> {
             (R::MonthOnly, format!(r"(?P<m>{mt})", mt = monthtext)),
             (
                 R::Tz,
-                r"(?P<c>(?:gmt)?[+-](?:(?:[01][0-9]|2[0-4])(?::?[0-5][0-9]){2}|(?:2[0-4]|[01]?[0-9])(?::?[0-5]?[0-9])?))|(?P<z>(?-i:[A-Z][a-z]+(?:[_/-][A-Za-z]+)+)|\(?[a-z]{1,6}\)?)".into(),
+                r"(?P<c>(?-i:GMT)?[+-](?:(?:[01][0-9]|2[0-4])(?::?[0-5][0-9]){2}|(?:2[0-4]|[01]?[0-9])(?::?[0-5]?[0-9])?))|(?P<z>(?-i:[A-Z][a-z]+(?:[_/-][A-Za-z]+)+)|\(?[a-z]{1,6}\)?)".into(),
             ),
             (
                 R::Relative,
@@ -552,50 +563,10 @@ fn time24_from(p: &mut Parsed, pos: usize, text: &str) {
 
 fn zone_table(name: &str) -> Option<(i64, bool)> {
     let n = name.to_ascii_lowercase();
-    let r = match n.as_str() {
-        "utc" | "gmt" | "z" | "wet" | "ut" | "uct" | "gmt0" => (0, false),
-        "west" | "bst" => (0, true),
-        "cet" | "met" => (3600, false),
-        "cest" | "mest" => (3600, true),
-        "eet" => (7200, false),
-        "eest" => (7200, true),
-        "msk" => (10800, false),
-        "est" => (-18000, false),
-        "edt" => (-18000, true),
-        "cst" => (-21600, false),
-        "cdt" => (-21600, true),
-        "mst" => (-25200, false),
-        "mdt" => (-25200, true),
-        "pst" => (-28800, false),
-        "pdt" => (-28800, true),
-        "akst" => (-32400, false),
-        "akdt" => (-32400, true),
-        "hst" => (-36000, false),
-        "jst" => (32400, false),
-        "kst" => (32400, false),
-        "hkt" => (28800, false),
-        "aest" => (36000, false),
-        "aedt" => (36000, true),
-        "acst" => (34200, false),
-        "awst" => (28800, false),
-        "nzst" => (43200, false),
-        "nzdt" => (43200, true),
-        _ => {
-            // military single-letter zones
-            if n.len() == 1 {
-                let c = n.as_bytes()[0];
-                let h: i64 = match c {
-                    b'a'..=b'i' => (c - b'a') as i64 + 1,
-                    b'k'..=b'm' => (c - b'k') as i64 + 10,
-                    b'n'..=b'y' => -((c - b'n') as i64 + 1),
-                    _ => return None,
-                };
-                return Some((h * 3600, false));
-            }
-            return None;
-        }
-    };
-    Some(r)
+    ZONES
+        .binary_search_by_key(&n.as_str(), |&(abbr, _, _)| abbr)
+        .ok()
+        .map(|i| (ZONES[i].1, ZONES[i].2))
 }
 
 fn parse_correction(text: &str) -> Option<i64> {
@@ -642,7 +613,8 @@ fn parse_tz(text: &str) -> Tz {
         id: String::new(),
     };
     let first = t.chars().next().unwrap_or(' ');
-    if first == '+' || first == '-' || upper.starts_with("GMT+") || upper.starts_with("GMT-") {
+    // like timelib, only an upper case "GMT" introduces a correction
+    if first == '+' || first == '-' || t.starts_with("GMT+") || t.starts_with("GMT-") {
         return match parse_correction(t) {
             Some(off) => Tz {
                 kind: 1,
@@ -654,17 +626,18 @@ fn parse_tz(text: &str) -> Tz {
             None => notfound,
         };
     }
-    if upper == "UTC" || upper == "ETC/UTC" || upper == "UCT" || upper == "ETC/GMT" {
+    // only these exact spellings are identifiers; "utc" or "Utc" are abbreviations
+    if matches!(t, "UTC" | "Etc/UTC" | "Etc/GMT") {
         return Tz {
             kind: 3,
             offset: 0,
             dst: false,
-            abbr: "UTC".into(),
-            id: if upper == "UTC" {
-                "UTC".into()
-            } else {
+            abbr: if t == "UTC" {
                 t.to_owned()
+            } else {
+                String::new()
             },
+            id: t.to_owned(),
         };
     }
     match zone_table(t) {
@@ -691,14 +664,7 @@ fn add_tz(p: &mut Parsed, pos: usize, text: &str) {
         return;
     }
     p.have_zone += 1;
-    let tz = parse_tz(text);
-    if tz.kind == 0 {
-        p.errors.push((
-            pos,
-            "The timezone could not be found in the database".into(),
-        ));
-    }
-    p.tz = Some(tz);
+    set_tz_inline(p, pos, text);
 }
 
 /// The time zone that is part of a composite token (no double-zone checks).
@@ -709,13 +675,12 @@ fn set_tz_inline(p: &mut Parsed, pos: usize, text: &str) {
             pos,
             "The timezone could not be found in the database".into(),
         ));
-        let kind = p.tz.as_ref().map_or(0, |t| t.kind);
+        // timelib keeps the name of an earlier zone, but resets its offset
+        let earlier = p.tz.take().unwrap_or(tz);
         p.tz = Some(Tz {
-            kind,
             offset: 0,
             dst: false,
-            abbr: String::new(),
-            id: String::new(),
+            ..earlier
         });
     } else {
         p.tz = Some(tz);
@@ -774,6 +739,9 @@ fn apply(p: &mut Parsed, kind: R, c: &Captures, pos: usize) {
             p.rel.s += n;
             if kind == R::TimestampMs {
                 let f = cap(c, "f").unwrap_or("");
+                if f.is_empty() {
+                    p.errors.push((pos, "Found unexpected data".into()));
+                }
                 let mut t = f.to_owned();
                 while t.len() < 6 {
                     t.push('0');
@@ -782,7 +750,8 @@ fn apply(p: &mut Parsed, kind: R, c: &Captures, pos: usize) {
                 if cap(c, "n").unwrap_or("").starts_with('-') {
                     us = -us;
                 }
-                p.rel.us += us;
+                // replaces earlier milli and microseconds, unlike the seconds
+                p.rel.us = us;
             }
             p.tz = Some(Tz {
                 kind: 1,
@@ -831,6 +800,8 @@ fn apply(p: &mut Parsed, kind: R, c: &Captures, pos: usize) {
             p.h = h;
         }
         R::BackFront => {
+            // replaces an earlier time instead of reporting a second one
+            p.unhave_time();
             if !p.have_time_fn(pos) {
                 return;
             }
@@ -841,10 +812,10 @@ fn apply(p: &mut Parsed, kind: R, c: &Captures, pos: usize) {
                 h -= 1;
                 p.i = 45;
             }
+            // the meridian applies to the hour after stepping back
             if let Some(mer) = cap(c, "mer") {
                 let pm = mer.to_ascii_lowercase().starts_with('p');
-                let raw = cap_num(c, "h").unwrap_or(0);
-                if raw == 12 {
+                if h == 12 {
                     if !pm {
                         h -= 12;
                     }
@@ -866,7 +837,8 @@ fn apply(p: &mut Parsed, kind: R, c: &Captures, pos: usize) {
                 p.m = month_number(cap(c, "m").unwrap());
                 p.y = cap_num(c, "y").unwrap_or(0);
             }
-            add_tz(p, pos, cap(c, "tz").unwrap());
+            // part of the token: a later zone replaces it without a "double" error
+            set_tz_inline(p, pos, cap(c, "tz").unwrap());
         }
         R::Time24 => {
             set_time(
@@ -885,7 +857,10 @@ fn apply(p: &mut Parsed, kind: R, c: &Captures, pos: usize) {
                 p.h = cap_num(c, "h").unwrap_or(0);
                 p.i = cap_num(c, "i").unwrap_or(0);
                 p.s = 0;
+            } else if p.year_from_time {
+                p.errors.push((pos, "Double time specification".into()));
             } else {
+                p.year_from_time = true;
                 let t = format!("{}{}", cap(c, "h").unwrap(), cap(c, "i").unwrap());
                 p.y = t.trim_start_matches('t').parse().unwrap_or(0);
             }
@@ -1033,7 +1008,6 @@ fn apply(p: &mut Parsed, kind: R, c: &Captures, pos: usize) {
             p.rel.h = -p.rel.h;
             p.rel.i = -p.rel.i;
             p.rel.s = -p.rel.s;
-            p.rel.us = -p.rel.us;
             p.rel.weekday = -p.rel.weekday;
             if p.rel.weekday == 0 {
                 p.rel.weekday = -7;
@@ -1307,7 +1281,9 @@ pub(crate) fn to_timestamp(p: &Parsed, base: i64) -> i64 {
     }
     normalize(&mut f);
     if p.have_relative {
-        f.s += rel.s;
+        // only whole seconds are returned, but milli and microseconds carry into them
+        let us = if p.us == UNSET { 0 } else { p.us };
+        f.s += rel.s + floor_div(us.saturating_add(rel.us), 1_000_000);
         f.i += rel.i;
         f.h += rel.h;
         f.d += rel.d;

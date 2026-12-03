@@ -83,9 +83,15 @@ pub(crate) fn property_key(value: &Value) -> String {
     value_to_string(value)
 }
 
+/// What ECMAScript trims: Unicode white space and line terminators, with
+/// U+FEFF and without U+0085.
+pub(crate) fn is_js_space(c: char) -> bool {
+    (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
+}
+
 /// JavaScript's `parseInt(s)` (radix 10), `None` for `NaN`.
 pub(crate) fn parse_int(s: &str) -> Option<i64> {
-    let s = s.trim_start();
+    let s = s.trim_start_matches(is_js_space);
     let (negative, rest) = match s.as_bytes().first() {
         Some(b'-') => (true, &s[1..]),
         Some(b'+') => (false, &s[1..]),

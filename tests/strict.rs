@@ -1846,3 +1846,28 @@ fn schema_validation_knows_the_strict_rules() {
         Severity::Error
     );
 }
+
+/// Spec 18.2: `Strict` dumps like `Php`, so a literal receiver keeps its parentheses and the dump
+/// parses again (found by the `roundtrip` fuzz target with `(1).f`).
+#[test]
+fn dump_of_a_literal_receiver_parses_again() {
+    let mut el = expression_language::ExpressionLanguage::new();
+    el.set_dialect(expression_language::Dialect::Strict)
+        .unwrap();
+    for source in [
+        "(1).f",
+        "(1.5).f",
+        "(\"a\").f",
+        "(null).f",
+        "(true)[0]",
+        "(1).f()",
+    ] {
+        let parsed = el.parse(source, &[], 0).expect(source);
+        let dump = parsed
+            .nodes()
+            .dump_with(expression_language::Dialect::Strict);
+        assert_eq!(dump, parsed.nodes().dump(), "{source}");
+        let again = el.parse(dump.as_str(), &[], 0).expect(&dump);
+        assert_eq!(again.nodes().dump(), parsed.nodes().dump(), "{source}");
+    }
+}

@@ -8,6 +8,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+* **PHP operators at the edges** (compared with PHP 8.5 on 90,609 cases): numeric strings beyond 64 bits saturate in
+  `%`, `&`, `|`, `^`, `<<` and `>>`; two such strings that look equal as floats compare as strings
+  (`"9223372036854775807" == "9223372036854775808"` is now false); `NaN` is uncomparable with any string; `**` of two
+  integers rounds like PHP; `"abc"[key] ?? x` takes every key PHP takes (numeric strings, booleans, floats, `null`) and
+  rejects arrays and objects.
+* **JavaScript dialect** (compared with Node 24): the `y` flag of `matches` only matches at the start; U+0085 is not
+  white space when converting a string to a number.
+
+* **`strtotime()` and `date_parse()` follow PHP in many more inputs** (compared with PHP 8.5 on generated inputs, UTC
+  only; named zones such as `Europe/Paris` remain unsupported): milliseconds and microseconds carry into seconds;
+  `back of` / `front of` with `am`/`pm`; the full table of zone abbreviations (`ut`, `gmt0` and `j` are now rejected,
+  as in PHP); `gmt+05` in lower case is not a correction; plural day names (`fridays` was read as `friday` plus the zone
+  `s`); `tues`, `thur`, `thurs` and `wednes` are not day names; a trailing `/` needs a two digit month and day; `@1.`
+  is an error; the zone of the log format (`04/Mar/2020:12:30:00 +0100`) can be replaced by a later one.
+
 * **Cache isolation (audit H1).** Parsed expressions cached in a cache shared between instances could be returned
   to an instance with a different dialect, function registry or deprecations (a PHP-parsed `'a\d'` was served to a
   JS instance). Keys are now prefixed by `ExpressionLanguage::cache_namespace()`: crate version, dialect and a
@@ -24,6 +39,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+* **The parser uses far less stack** (audit M3). Parsing the deepest accepted input needs at most 212 KiB of thread
+  stack in a debug build (it was 2.3 MiB for nested hashes) and 132 KiB in release (was 308 KiB). Trees, errors,
+  cursors, the nesting limit and the public API are unchanged. Evaluating deep trees is unchanged.
 * **Breaking (intentional, pre-1.0): `Dialect` is `#[non_exhaustive]`.** It gained the `Strict` variant (see "Added"), and
   new dialects may appear in minor versions, so an exhaustive `match` on `Dialect` in downstream code needs a wildcard
   arm (`_ => ...`). Nothing else about `Php` and `Js` changes: their results, errors, cache namespaces and fixtures are
@@ -50,6 +68,15 @@ All notable changes to this project are documented here. The format follows
   * The size inspection of `ExecutionLimits::untrusted()` no longer allocates (it used a heap stack for every value): the
     profile costs 1.2x the default one on `rule_complex` instead of 1.6x, with the same allocations (11 instead of 26), and
     the size of an array is remembered until it changes, so reading a big variable again is not walked again.
+
+### Documentation
+
+* Guides under `docs/guide-*.md`, `MIGRATION.md` (from Symfony, from the TypeScript package, from 0.1.0) and
+  `STABILITY.md`; the README was reorganised, with compatibility, security and performance summaries.
+* Runnable examples: `basic`, `rules_engine`, `untrusted_rules`, `custom_objects`, `form_builder`, `dialects`,
+  `caching`, `compiled`, `serialization` (needs `serde`) and `testing_rules`.
+* README corrections: an unknown variable is a syntax error (it does not read as `null`), and the speed-up of
+  `prepare` is about 5x since cache hits became faster (not 14x).
 
 ### Added
 

@@ -296,6 +296,14 @@ fn nums(l: &Value, op: &str, r: &Value) -> Result<(Num, Num)> {
 fn to_int_operand(v: &Value, other: &Value, op: &str, left: bool) -> Result<i64> {
     Ok(match to_num(v, other, op, left)? {
         Num::Int(i) => i,
+        // PHP saturates a numeric string beyond 64 bits (an actual float wraps)
+        Num::Float(f) if matches!(v, Value::String(_)) => {
+            if f.is_finite() {
+                f as i64
+            } else {
+                0
+            }
+        }
         Num::Float(f) => float_to_int(f),
     })
 }
@@ -376,20 +384,45 @@ pub fn pow(l: &Value, r: &Value) -> Result<Value> {
     let (a, b) = nums(l, "**", r)?;
     if let (Num::Int(base), Num::Int(exp)) = (a, b) {
         if exp >= 0 {
-            let exact = match u32::try_from(exp) {
-                Ok(e) => base.checked_pow(e),
-                Err(_) => match base {
-                    0 | 1 => Some(base),
-                    -1 => Some(if exp % 2 == 0 { 1 } else { -1 }),
-                    _ => None,
-                },
-            };
-            if let Some(v) = exact {
-                return Ok(Value::Int(v));
-            }
+            return Ok(int_pow(base, exp));
         }
     }
     Ok(Value::Float(a.as_f64().powf(b.as_f64())))
+}
+
+/// `base ** exp` of two integers, `exp >= 0`, by squaring like PHP's
+/// `pow_function`: once a step overflows, the rest is done in floating point,
+/// which keeps PHP's rounding and the sign of huge odd powers.
+fn int_pow(base: i64, exp: i64) -> Value {
+    if exp == 0 {
+        return Value::Int(1);
+    }
+    if base == 0 {
+        return Value::Int(0);
+    }
+    let (mut result, mut square, mut left) = (1i64, base, exp);
+    while left >= 1 {
+        if left % 2 != 0 {
+            left -= 1;
+            match result.checked_mul(square) {
+                Some(v) => result = v,
+                None => {
+                    let product = result as f64 * square as f64;
+                    return Value::Float(product * (square as f64).powf(left as f64));
+                }
+            }
+        } else {
+            left /= 2;
+            match square.checked_mul(square) {
+                Some(v) => square = v,
+                None => {
+                    let product = square as f64 * square as f64;
+                    return Value::Float(result as f64 * product.powf(left as f64));
+                }
+            }
+        }
+    }
+    Value::Int(result)
 }
 
 pub fn neg(v: &Value) -> Result<Value> {
@@ -524,6 +557,8 @@ pub fn compare(l: &Value, r: &Value) -> Option<Ordering> {
         }
         (Int(a), Int(b)) => Some(a.cmp(b)),
         (Int(_) | Float(_), Int(_) | Float(_)) => cmp_num(num_of(l)?, num_of(r)?),
+        // NaN is uncomparable with any string, numeric or not
+        (Float(f), String(_)) | (String(_), Float(f)) if f.is_nan() => None,
         (Int(_) | Float(_), String(s)) => match numeric_string(s) {
             Some(n) => cmp_num(num_of(l)?, n),
             None => Some(to_php_string(l).ok()?.as_bytes().cmp(s.as_bytes())),
@@ -533,7 +568,7 @@ pub fn compare(l: &Value, r: &Value) -> Option<Ordering> {
             None => Some(s.as_bytes().cmp(to_php_string(r).ok()?.as_bytes())),
         },
         (String(a), String(b)) => match (numeric_string(a), numeric_string(b)) {
-            (Some(x), Some(y)) => cmp_num(x, y),
+            (Some(x), Some(y)) => cmp_numeric_strings(a, x, b, y),
             _ => Some(a.as_bytes().cmp(b.as_bytes())),
         },
         (Array(a), Array(b)) => {
@@ -561,6 +596,32 @@ pub fn compare(l: &Value, r: &Value) -> Option<Ordering> {
             }
         }
         (Object(_), _) | (_, Object(_)) => None,
+    }
+}
+
+/// `Some(1)` / `Some(-1)` for a string written as an integer that does not fit
+/// 64 bits (`oflow` in PHP's `is_numeric_string`).
+fn integer_overflow(text: &str, value: Num) -> Option<i8> {
+    match value {
+        Num::Float(f) if !text.contains(['.', 'e', 'E']) => Some(if f < 0.0 { -1 } else { 1 }),
+        _ => None,
+    }
+}
+
+/// PHP's `zendi_smart_str_compare` for two numeric strings: when floating point
+/// cannot tell two huge values apart they are compared as strings.
+fn cmp_numeric_strings(a: &str, x: Num, b: &str, y: Num) -> Option<Ordering> {
+    let (over_a, over_b) = (integer_overflow(a, x), integer_overflow(b, y));
+    let as_strings = || Some(a.as_bytes().cmp(b.as_bytes()));
+    if over_a.is_some() && over_a == over_b && x.as_f64() - y.as_f64() == 0.0 {
+        return as_strings();
+    }
+    // an integer against a string beyond 64 bits: the overflowing side wins
+    match (x, y, over_a, over_b) {
+        (Num::Int(_), _, _, Some(side)) => Some(0.cmp(&side)),
+        (_, Num::Int(_), Some(side), _) => Some(side.cmp(&0)),
+        (Num::Float(p), Num::Float(q), _, _) if p == q && !p.is_finite() => as_strings(),
+        _ => cmp_num(x, y),
     }
 }
 
@@ -1030,7 +1091,7 @@ pub fn js_to_number(v: &Value) -> f64 {
 }
 
 fn js_string_to_number(s: &str) -> f64 {
-    let t = s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    let t = s.trim_matches(crate::js::is_js_space);
     if t.is_empty() {
         return 0.0;
     }
@@ -1218,10 +1279,16 @@ pub(crate) fn js_matches_with(regexp: &str, subject: &str, limits: &RegexLimits)
         )));
     }
 
+    // a sticky expression only matches at the start (`lastIndex` is 0)
+    let sticky = seen.contains('y');
+    let test = |regex: &Regex| match sticky {
+        true => regex.find(subject).is_some_and(|m| m.start() == 0),
+        false => regex.is_match(subject),
+    };
     let cache = pcre::js_cache();
     if let Some(cached) = cache.lock().unwrap().get(regexp) {
         if cached.fits(limits) {
-            return Ok(cached.regex.is_match(subject));
+            return Ok(test(&cached.regex));
         }
     }
     let mut builder = RegexBuilder::new(pattern);
@@ -1241,7 +1308,7 @@ pub(crate) fn js_matches_with(regexp: &str, subject: &str, limits: &RegexLimits)
             pattern, flags, e
         ))
     })?;
-    let matched = re.is_match(subject);
+    let matched = test(&re);
     let cached = Cached {
         regex: re,
         size: limits.effective_size(),

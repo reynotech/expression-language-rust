@@ -10,7 +10,7 @@ use crate::ops;
 use crate::pcre::RegexLimits;
 use crate::policy::{AccessPolicy, UNKNOWN_SEGMENT};
 use crate::strictops;
-use crate::value::{ArrayBuilder, Key, Value, Values};
+use crate::value::{float_to_int, ArrayBuilder, Key, Value, Values};
 use std::borrow::Cow;
 
 static ALLOW_ALL: AccessPolicy = AccessPolicy::ALLOW_ALL;
@@ -740,7 +740,7 @@ fn evaluate_link<'v>(
                         Ok(Cow::Owned(js_string_offset(s, &key)))
                     }
                     Value::String(s) if g.is_null_coalesce => {
-                        Ok(Cow::Owned(string_offset(s, &key)))
+                        string_offset(s, &key).map(Cow::Owned)
                     }
                     _ => Ok(Cow::Owned(Value::Null)),
                 },
@@ -749,17 +749,38 @@ fn evaluate_link<'v>(
     }
 }
 
-/// `"abc"[1] ?? null`
-fn string_offset(s: &str, key: &Value) -> Value {
-    let Value::Int(i) = key else {
-        return Value::Null;
+/// `"abc"[1] ?? null`, with the keys PHP takes as a string offset: integers,
+/// booleans, floats, `null` and strings that start like an integer.
+fn string_offset(s: &str, key: &Value) -> Result<Value> {
+    let i = match key {
+        Value::Int(i) => *i,
+        Value::Null => 0,
+        Value::Bool(b) => i64::from(*b),
+        Value::Float(f) => float_to_int(*f),
+        Value::String(k) => match ops::parse_numeric_prefix(k) {
+            Some((ops::Num::Int(i), _)) => i,
+            _ => return Ok(Value::Null),
+        },
+        other => {
+            return Err(Error::Type(format!(
+                "Cannot access offset of type {} on string",
+                other.type_name()
+            )))
+        }
     };
     let bytes = s.as_bytes();
-    let idx = if *i < 0 { bytes.len() as i64 + i } else { *i };
+    let idx = if i < 0 {
+        (bytes.len() as i64).saturating_add(i)
+    } else {
+        i
+    };
     if idx < 0 || idx as usize >= bytes.len() {
-        return Value::Null;
+        return Ok(Value::Null);
     }
-    Value::String(String::from_utf8_lossy(&bytes[idx as usize..=idx as usize]).into_owned())
+    let idx = idx as usize;
+    Ok(Value::String(
+        String::from_utf8_lossy(&bytes[idx..=idx]).into_owned(),
+    ))
 }
 
 /// JavaScript's `value[property]` for a property name: `length` and indexes

@@ -12,6 +12,7 @@ mod date;
 mod math;
 mod strings;
 mod strtotime;
+mod zones;
 
 pub use array::ArrayProvider;
 pub use date::DateProvider;

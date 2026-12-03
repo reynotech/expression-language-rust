@@ -28,7 +28,7 @@ Severity = how bad if it happens. Impact = who is affected. Effort: S (hours), M
 | H3 | High | **Process-global side effects in library code.** `CompiledExpressionLanguage` swaps the global panic hook (`panic::set_hook`) around `catch_unwind` to detect "throwing" function compilers; it can silence unrelated panics from other threads. The default deprecation handler prints to stderr. | Multi-threaded hosts | S | **Fixed**: `ExpressionFunction::new_fallible` replaces the panic hook; the default deprecation handler (stderr, once per message) is documented and replaceable. |
 | M1 | Medium | **`wasm32-unknown-unknown` runtime panic.** The crate compiles for wasm, but `time()`, `mktime()`, `strtotime('now')` and JS `now()` called `SystemTime::now()`, which panics there. | WASM users | S | **Fixed**: `clock` module with an injectable time source, used by the providers and JS `now()` (`tests/clock.rs`). |
 | M2 | Medium | **Hot-path allocations.** Every `evaluate()` builds a names `Vec`, a cache-key `String` and percent-encodes it, even on cache hits. Variable reads deep-clone arrays/strings (`Value::Array` owns an `IndexMap`). | Throughput | M | **Fixed for repeated evaluation**: `PreparedExpression` skips names, key and cache (1,605 ns → 111 ns for `a * b + c > 10`, ~14×; 51 M evaluations/s with 8 threads in `evaluate_many_parallel`). Variable-read clones removed by copy-on-write array storage: `count(big)` on 10k elements 109 µs → ~1 µs, `x in 1..1000` 45 µs → 48 ns, cache hits 1.28 µs → 0.35 µs (see `benchmarks/RESULTS.md`). |
-| M3 | Medium | **Debug-build stack use.** 256 nesting levels need more than the 2 MiB default test-thread stack in debug builds. Release is fine. | Tests, debug runs | S | Measured (parse of 256 nested parentheses or unary operators): debug **3.7 KB/level ≈ 943 KiB**, release 1.3 KB/level ≈ 319 KiB; member chains cost only 0.3 KB/level. A Windows main thread (1 MiB) in a debug build is therefore borderline, which CI hit (`tests/parser.rs`, Windows). Mitigated: configurable depth limits, documented; reducing the frame size of `parse_expression`/`get_primary` is a tracked follow-up.  A 299-term left-nested chain with `unlimited()` still overflows a 2 MiB debug thread; release builds are fine. |
+| M3 | Medium | **Debug-build stack use.** 256 nesting levels needed more than the 2 MiB default test-thread stack in debug builds. | Tests, debug runs | S | **Fixed for parsing**, evaluation still open (numbers below). The recursive parser functions hold no `Node`, `Error` or `Token`: nodes go on a stack owned by the parse, the error of a recursive step is boxed and the non-recursive work is in separate functions. `tests/stack_budget.rs` parses the deepest accepted input of 14 shapes on a 512 KiB thread (debug and release) and, as an ignored test, measures the figures. |
 | M4 | Medium | **`Send + Sync` everywhere.** `Object`, function closures and caches require `Send + Sync`, which JS callbacks in WASM (`JsValue`) cannot satisfy. | WASM bindings | M | Design item for the WASM crate (single-threaded wrapper kept out of the core). |
 | M5 | Medium | **Regex memory.** `regex` is linear-time (no ReDoS), but pattern/automaton size is only limited by the crate default (10 MB) and the compiled-regex cache is cleared at 4096 entries regardless of size. | Untrusted `matches` patterns | S | **Fixed**: `max_regex_*` limits, compiled-regex cache bounded by entries and keyed by the size limit it was built under. |
 | M6 | Medium | **Differential fixtures could be skipped silently** and contained a machine-specific path in a PHP error message (not reproducible). | Test integrity | S | **Fixed**: `EXPRESSION_LANGUAGE_REQUIRE_FIXTURES`, paths normalised, `tools/regen-fixtures.sh [--check]` pinned to a Symfony revision. |
@@ -37,6 +37,32 @@ Severity = how bad if it happens. Impact = who is affected. Effort: S (hours), M
 | L3 | Low | **`Value`'s `PartialEq` is PHP strict identity** (`NaN != NaN`, arrays order-sensitive). Surprising for `assert_eq!` users. Documented. | Ergonomics | S | Kept (decision below). |
 | L4 | Low | JS-dialect error text for invalid regexps has an unusual trailing format. | Cosmetic | S | Tracked. |
 | L5 | Info | No `unsafe` anywhere in the crate. | — | — | **Done**: `#![forbid(unsafe_code)]`. |
+
+### M3: measured stack use
+
+Minimal thread stack for the deepest accepted input of each shape (aarch64 macOS, stable; 16 KiB pages, so small
+figures are coarse). "Steps" is how many times the shape repeats at the 256-level limit; a ternary, `??`, `**`, call,
+index or `(`-key step takes two levels. "Evaluate" was not changed by the fix.
+
+| Shape | Steps | Parse, debug (KiB) before → after | Parse, release (KiB) before → after | Evaluate, debug / release (KiB) |
+|---|---|---|---|---|
+| `((a))` | 255 | 932 → 132 | 308 → 132 | none / none |
+| `!!a` | 255 | 932 → 132 | 308 → 132 | 420 / 84 |
+| `[[a]]` | 255 | 2020 → 212 | 308 → 132 | 756 / 100 |
+| `{k:{k:a}}` | 255 | 2388 → 212 | 308 → 132 | 756 / 100 |
+| `{({(a):1}):1}` | 127 | 1652 → 180 | 308 → 132 | 372 / 52 |
+| `a ? a ? a : a : a`, `?:`, `??` | 127 | 644 → 68 | 100 → 116 | 212 / 36 (`? :` only) |
+| `a ** a ** a` | 127 | 228 → 20 | 36 → 52 | 1348 / 116 |
+| `f(f(a))` | 127 | 980 → 84 | 180 → 68 | 372 / 20 |
+| `a.m(a.m(a))` | 127 | 1444 → 116 | 244 → 68 | not reached |
+| `a[a[a]]` | 127 | 1316 → 100 | 212 → 52 | not reached |
+| `a.b.b` | 255 | 20 → 20 | 4 → 4 | 1540 / 180 |
+| `a + a + a` | 254 | 20 → 20 | 4 → 4 | 2708 / 260 |
+
+Per step, parsing went from at most 13.0 KiB to 1.5 KiB in debug (hash keys; 1 KiB or less for every other shape)
+and from at most 2.5 KiB to 1.25 KiB in release. Evaluation recurses once per tree level and a debug build needs up to
+2.6 MiB for a long operator chain: more than a Windows main thread (1 MiB) or a default Rust thread (2 MiB). Run such
+trees on a bigger thread, lower `max_ast_depth`, or use a release build. This is the remaining part of M3.
 
 ## Decisions to keep
 
