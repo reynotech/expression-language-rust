@@ -1,4 +1,3 @@
-#![allow(clippy::approx_constant)]
 //! Literal port of the TypeScript `lexer.test.ts` (the TS tests are the source
 //! of truth). Test names encode the describe/test path.
 //!
@@ -7,7 +6,13 @@
 //! * Integral JS numbers are `TokenValue::Int`, JS floats (or literals written
 //!   with a decimal point / exponent) are `TokenValue::Float`.
 //! * TS `toStrictEqual(TokenStream)` compares the tokens and the expression.
-
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 #![allow(non_snake_case)]
 
 use expression_language::{Dialect, Error, Lexer, Token, TokenStream, TokenType, TokenValue};

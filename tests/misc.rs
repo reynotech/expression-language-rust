@@ -5,6 +5,13 @@
 //!
 //! The expected trees and variables were checked against the real Symfony
 //! component (PHP 8.5).
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 
 use expression_language::parser::Variables;
 use expression_language::*;

@@ -66,6 +66,15 @@ impl ArrayNode {
     pub fn pairs(&self) -> &[(Node, Node)] {
         &self.pairs
     }
+
+    /// The same array (and the same next implicit index) with other pairs, to
+    /// rebuild a tree, see [`Node::map`].
+    pub(crate) fn with_pairs(&self, pairs: Vec<(Node, Node)>) -> ArrayNode {
+        ArrayNode {
+            pairs,
+            index: self.index,
+        }
+    }
 }
 
 /// A node of the expression tree.
@@ -525,7 +534,7 @@ fn dump_list(nodes: &[Node], out: &mut String, d: Dialect) {
 fn dump_get_attr(g: &GetAttrNode, out: &mut String, d: Dialect) {
     let null_safe = matches!(&g.attribute, Node::Constant(c) if c.is_null_safe);
     // A scalar literal must be enclosed in parentheses before accessing its attributes or items
-    let wrap = d == Dialect::Php
+    let wrap = d != Dialect::Js
         && matches!(&g.node, Node::Constant(c) if !matches!(c.value, Value::Array(_)));
     if wrap {
         out.push('(');

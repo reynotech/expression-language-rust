@@ -25,6 +25,9 @@ namespace {
         }
     });
 
+    // PHP appends the machine-specific call site to some TypeErrors: drop it so fixtures are reproducible
+    function norm(string $m): string { return preg_replace('/, called in .* on line \d+$/', '', $m); }
+
     function dec($j) {
         switch ($j['t']) {
             case 'null': return null;
@@ -56,14 +59,14 @@ namespace {
         try {
             $r['result'] = enc($el->evaluate($c['expr'], $values));
         } catch (\Throwable $e) {
-            $r['error'] = ['class' => (new \ReflectionClass($e))->getShortName(), 'message' => $e->getMessage()];
+            $r['error'] = ['class' => (new \ReflectionClass($e))->getShortName(), 'message' => norm($e->getMessage())];
         }
         if (!empty($c['evalOnly'])) { restore_error_handler(); $out[] = $r; continue; }
         try {
             $r['compiled'] = $el->compile($c['expr'], array_keys($values));
             $r['dump'] = $el->parse($c['expr'], array_keys($values))->getNodes()->dump();
         } catch (\Throwable $e) {
-            $r['compile_error'] = ['class' => (new \ReflectionClass($e))->getShortName(), 'message' => $e->getMessage()];
+            $r['compile_error'] = ['class' => (new \ReflectionClass($e))->getShortName(), 'message' => norm($e->getMessage())];
         }
         restore_error_handler();
         $out[] = $r;

@@ -103,8 +103,8 @@ impl Token {
     /// a missing cursor (`0`) is blank and a missing value reads `null`.
     pub fn display(&self, dialect: Dialect) -> String {
         match dialect {
-            Dialect::Php => self.to_string(),
             Dialect::Js => self.to_string_js(),
+            Dialect::Php | Dialect::Strict => self.to_string(),
         }
     }
 
@@ -165,6 +165,8 @@ pub struct TokenStream {
     tokens: Vec<Token>,
     expression: String,
     position: usize,
+    /// byte range of each token in `expression`, when the lexer recorded them
+    ranges: Option<Vec<(usize, usize)>>,
 }
 
 impl TokenStream {
@@ -178,7 +180,25 @@ impl TokenStream {
             tokens,
             expression: expression.into(),
             position: 0,
+            ranges: None,
         }
+    }
+
+    /// Attaches the byte range of every token (see
+    /// [`Lexer::tokenize_with_spans`](crate::Lexer::tokenize_with_spans)).
+    pub(crate) fn with_ranges(mut self, ranges: Vec<(usize, usize)>) -> Self {
+        debug_assert_eq!(ranges.len(), self.tokens.len());
+        self.ranges = Some(ranges);
+        self
+    }
+
+    /// The byte range `(start, end)` of every token in
+    /// [`expression`](Self::expression), when the stream comes from
+    /// [`Lexer::tokenize_with_spans`](crate::Lexer::tokenize_with_spans)
+    /// (`None` otherwise). The end of the last (EOF) token is the length of
+    /// the expression.
+    pub fn token_ranges(&self) -> Option<&[(usize, usize)]> {
+        self.ranges.as_deref()
     }
 
     /// The index of the current token.

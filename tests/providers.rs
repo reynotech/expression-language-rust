@@ -8,6 +8,13 @@
 //! non-printable bytes as `\xHH`, arrays as `[key=>value,...]` and exceptions
 //! as `!Class:message` (`ArgumentCountError` is reported as `TypeError`).
 //! Cases that depend on the current time always pass an explicit base.
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 
 use expression_language::ops::float_repr;
 use expression_language::providers::{ArrayProvider, DateProvider, MathProvider, StringProvider};

@@ -1,0 +1,3388 @@
+{
+ "compile/js/arith_mixed/compiler": {
+  "median_ns": 254.487,
+  "low_ns": 253.481,
+  "high_ns": 255.734,
+  "throughput": {
+   "Bytes": 51
+  }
+ },
+ "compile/js/arith_mixed/end_to_end": {
+  "median_ns": 3042.11,
+  "low_ns": 3023.562,
+  "high_ns": 3051.705,
+  "throughput": {
+   "Bytes": 51
+  }
+ },
+ "compile/js/arith_small/compiler": {
+  "median_ns": 152.441,
+  "low_ns": 151.607,
+  "high_ns": 153.903,
+  "throughput": {
+   "Bytes": 19
+  }
+ },
+ "compile/js/arith_small/end_to_end": {
+  "median_ns": 1488.42,
+  "low_ns": 1481.974,
+  "high_ns": 1501.399,
+  "throughput": {
+   "Bytes": 19
+  }
+ },
+ "compile/js/array_literal/compiler": {
+  "median_ns": 672.439,
+  "low_ns": 668.21,
+  "high_ns": 676.364,
+  "throughput": {
+   "Bytes": 24
+  }
+ },
+ "compile/js/array_literal/end_to_end": {
+  "median_ns": 2479.637,
+  "low_ns": 2464.436,
+  "high_ns": 2499.483,
+  "throughput": {
+   "Bytes": 24
+  }
+ },
+ "compile/js/cmp_logic/compiler": {
+  "median_ns": 236.756,
+  "low_ns": 236.099,
+  "high_ns": 238.012,
+  "throughput": {
+   "Bytes": 43
+  }
+ },
+ "compile/js/cmp_logic/end_to_end": {
+  "median_ns": 2200.924,
+  "low_ns": 2195.442,
+  "high_ns": 2217.223,
+  "throughput": {
+   "Bytes": 43
+  }
+ },
+ "compile/js/concat/compiler": {
+  "median_ns": 217.803,
+  "low_ns": 216.521,
+  "high_ns": 219.319,
+  "throughput": {
+   "Bytes": 30
+  }
+ },
+ "compile/js/concat/end_to_end": {
+  "median_ns": 1857.001,
+  "low_ns": 1849.033,
+  "high_ns": 1860.693,
+  "throughput": {
+   "Bytes": 30
+  }
+ },
+ "compile/js/contains/compiler": {
+  "median_ns": 182.829,
+  "low_ns": 182.49,
+  "high_ns": 184.248,
+  "throughput": {
+   "Bytes": 26
+  }
+ },
+ "compile/js/contains/end_to_end": {
+  "median_ns": 1279.775,
+  "low_ns": 1268.183,
+  "high_ns": 1293.648,
+  "throughput": {
+   "Bytes": 26
+  }
+ },
+ "compile/js/deep_nested/compiler": {
+  "median_ns": 1693.841,
+  "low_ns": 1690.232,
+  "high_ns": 1704.376,
+  "throughput": {
+   "Bytes": 241
+  }
+ },
+ "compile/js/deep_nested/end_to_end": {
+  "median_ns": 13846.6,
+  "low_ns": 13786.955,
+  "high_ns": 13997.248,
+  "throughput": {
+   "Bytes": 241
+  }
+ },
+ "compile/js/hash_index/compiler": {
+  "median_ns": 400.835,
+  "low_ns": 398.018,
+  "high_ns": 402.802,
+  "throughput": {
+   "Bytes": 36
+  }
+ },
+ "compile/js/hash_index/end_to_end": {
+  "median_ns": 2235.622,
+  "low_ns": 2224.517,
+  "high_ns": 2265.065,
+  "throughput": {
+   "Bytes": 36
+  }
+ },
+ "compile/js/hash_literal/compiler": {
+  "median_ns": 834.991,
+  "low_ns": 832.008,
+  "high_ns": 838.717,
+  "throughput": {
+   "Bytes": 42
+  }
+ },
+ "compile/js/hash_literal/end_to_end": {
+  "median_ns": 2953.924,
+  "low_ns": 2930.91,
+  "high_ns": 2970.438,
+  "throughput": {
+   "Bytes": 42
+  }
+ },
+ "compile/js/in_array/compiler": {
+  "median_ns": 612.45,
+  "low_ns": 610.761,
+  "high_ns": 615.912,
+  "throughput": {
+   "Bytes": 43
+  }
+ },
+ "compile/js/in_array/end_to_end": {
+  "median_ns": 2320.695,
+  "low_ns": 2307.369,
+  "high_ns": 2327.385,
+  "throughput": {
+   "Bytes": 43
+  }
+ },
+ "compile/js/index/compiler": {
+  "median_ns": 200.342,
+  "low_ns": 199.539,
+  "high_ns": 201.885,
+  "throughput": {
+   "Bytes": 21
+  }
+ },
+ "compile/js/index/end_to_end": {
+  "median_ns": 1425.399,
+  "low_ns": 1419.088,
+  "high_ns": 1432.37,
+  "throughput": {
+   "Bytes": 21
+  }
+ },
+ "compile/js/large_sum/compiler": {
+  "median_ns": 5947.354,
+  "low_ns": 5934.476,
+  "high_ns": 5986.74,
+  "throughput": {
+   "Bytes": 1421
+  }
+ },
+ "compile/js/large_sum/end_to_end": {
+  "median_ns": 46181.45,
+  "low_ns": 45926.185,
+  "high_ns": 46489.262,
+  "throughput": {
+   "Bytes": 1421
+  }
+ },
+ "compile/js/matches/compiler": {
+  "median_ns": 7615.1,
+  "low_ns": 7595.888,
+  "high_ns": 7642.656,
+  "throughput": {
+   "Bytes": 294
+  }
+ },
+ "compile/js/matches/end_to_end": {
+  "median_ns": 9754.661,
+  "low_ns": 9679.508,
+  "high_ns": 9814.017,
+  "throughput": {
+   "Bytes": 294
+  }
+ },
+ "compile/js/min_max/compiler": {
+  "median_ns": 476.074,
+  "low_ns": 474.1,
+  "high_ns": 479.223,
+  "throughput": {
+   "Bytes": 26
+  }
+ },
+ "compile/js/min_max/end_to_end": {
+  "median_ns": 2111.42,
+  "low_ns": 2104.893,
+  "high_ns": 2126.897,
+  "throughput": {
+   "Bytes": 26
+  }
+ },
+ "compile/js/null_coalesce/compiler": {
+  "median_ns": 49.23,
+  "low_ns": 48.999,
+  "high_ns": 49.51,
+  "throughput": {
+   "Bytes": 16
+  }
+ },
+ "compile/js/null_coalesce/end_to_end": {
+  "median_ns": 1163.495,
+  "low_ns": 1159.996,
+  "high_ns": 1173.886,
+  "throughput": {
+   "Bytes": 16
+  }
+ },
+ "compile/js/range_in/compiler": {
+  "median_ns": 153.75,
+  "low_ns": 152.769,
+  "high_ns": 154.49,
+  "throughput": {
+   "Bytes": 25
+  }
+ },
+ "compile/js/range_in/end_to_end": {
+  "median_ns": 1073.476,
+  "low_ns": 1053.533,
+  "high_ns": 1089.686,
+  "throughput": {
+   "Bytes": 25
+  }
+ },
+ "compile/js/rule_complex/compiler": {
+  "median_ns": 1054.92,
+  "low_ns": 1047.344,
+  "high_ns": 1064.004,
+  "throughput": {
+   "Bytes": 121
+  }
+ },
+ "compile/js/rule_complex/end_to_end": {
+  "median_ns": 5436.576,
+  "low_ns": 5405.496,
+  "high_ns": 5457.656,
+  "throughput": {
+   "Bytes": 121
+  }
+ },
+ "compile/js/starts_with/compiler": {
+  "median_ns": 182.138,
+  "low_ns": 181.23,
+  "high_ns": 184.021,
+  "throughput": {
+   "Bytes": 27
+  }
+ },
+ "compile/js/starts_with/end_to_end": {
+  "median_ns": 1338.828,
+  "low_ns": 1328.632,
+  "high_ns": 1357.32,
+  "throughput": {
+   "Bytes": 27
+  }
+ },
+ "compile/js/ternary/compiler": {
+  "median_ns": 319.682,
+  "low_ns": 318.858,
+  "high_ns": 321.775,
+  "throughput": {
+   "Bytes": 39
+  }
+ },
+ "compile/js/ternary/end_to_end": {
+  "median_ns": 1899.476,
+  "low_ns": 1890.607,
+  "high_ns": 1906.381,
+  "throughput": {
+   "Bytes": 39
+  }
+ },
+ "compile/js/tiny_literal/compiler": {
+  "median_ns": 59.688,
+  "low_ns": 58.898,
+  "high_ns": 60.032,
+  "throughput": {
+   "Bytes": 1
+  }
+ },
+ "compile/js/tiny_literal/end_to_end": {
+  "median_ns": 636.394,
+  "low_ns": 635.0,
+  "high_ns": 639.269,
+  "throughput": {
+   "Bytes": 1
+  }
+ },
+ "compile/js/tiny_var/compiler": {
+  "median_ns": 22.09,
+  "low_ns": 21.95,
+  "high_ns": 22.132,
+  "throughput": {
+   "Bytes": 1
+  }
+ },
+ "compile/js/tiny_var/end_to_end": {
+  "median_ns": 717.067,
+  "low_ns": 715.253,
+  "high_ns": 719.351,
+  "throughput": {
+   "Bytes": 1
+  }
+ },
+ "compile/php/arith_mixed/compiler": {
+  "median_ns": 258.473,
+  "low_ns": 257.036,
+  "high_ns": 261.368,
+  "throughput": {
+   "Bytes": 57
+  }
+ },
+ "compile/php/arith_mixed/end_to_end": {
+  "median_ns": 2957.114,
+  "low_ns": 2927.994,
+  "high_ns": 2991.853,
+  "throughput": {
+   "Bytes": 57
+  }
+ },
+ "compile/php/arith_small/compiler": {
+  "median_ns": 148.833,
+  "low_ns": 148.122,
+  "high_ns": 150.071,
+  "throughput": {
+   "Bytes": 21
+  }
+ },
+ "compile/php/arith_small/end_to_end": {
+  "median_ns": 1469.01,
+  "low_ns": 1464.582,
+  "high_ns": 1475.363,
+  "throughput": {
+   "Bytes": 21
+  }
+ },
+ "compile/php/array_literal/compiler": {
+  "median_ns": 400.31,
+  "low_ns": 398.981,
+  "high_ns": 402.592,
+  "throughput": {
+   "Bytes": 58
+  }
+ },
+ "compile/php/array_literal/end_to_end": {
+  "median_ns": 2202.973,
+  "low_ns": 2185.859,
+  "high_ns": 2221.403,
+  "throughput": {
+   "Bytes": 58
+  }
+ },
+ "compile/php/cmp_logic/compiler": {
+  "median_ns": 234.193,
+  "low_ns": 232.508,
+  "high_ns": 235.741,
+  "throughput": {
+   "Bytes": 46
+  }
+ },
+ "compile/php/cmp_logic/end_to_end": {
+  "median_ns": 2138.611,
+  "low_ns": 2129.63,
+  "high_ns": 2144.263,
+  "throughput": {
+   "Bytes": 46
+  }
+ },
+ "compile/php/concat/compiler": {
+  "median_ns": 212.134,
+  "low_ns": 211.185,
+  "high_ns": 213.369,
+  "throughput": {
+   "Bytes": 32
+  }
+ },
+ "compile/php/concat/end_to_end": {
+  "median_ns": 1873.492,
+  "low_ns": 1859.817,
+  "high_ns": 1907.256,
+  "throughput": {
+   "Bytes": 32
+  }
+ },
+ "compile/php/contains/compiler": {
+  "median_ns": 185.615,
+  "low_ns": 184.619,
+  "high_ns": 186.865,
+  "throughput": {
+   "Bytes": 28
+  }
+ },
+ "compile/php/contains/end_to_end": {
+  "median_ns": 1268.596,
+  "low_ns": 1262.194,
+  "high_ns": 1278.757,
+  "throughput": {
+   "Bytes": 28
+  }
+ },
+ "compile/php/deep_nested/compiler": {
+  "median_ns": 1661.049,
+  "low_ns": 1657.426,
+  "high_ns": 1663.561,
+  "throughput": {
+   "Bytes": 242
+  }
+ },
+ "compile/php/deep_nested/end_to_end": {
+  "median_ns": 13815.164,
+  "low_ns": 13730.512,
+  "high_ns": 13874.862,
+  "throughput": {
+   "Bytes": 242
+  }
+ },
+ "compile/php/hash_index/compiler": {
+  "median_ns": 399.593,
+  "low_ns": 397.914,
+  "high_ns": 403.385,
+  "throughput": {
+   "Bytes": 38
+  }
+ },
+ "compile/php/hash_index/end_to_end": {
+  "median_ns": 2227.968,
+  "low_ns": 2223.211,
+  "high_ns": 2236.064,
+  "throughput": {
+   "Bytes": 38
+  }
+ },
+ "compile/php/hash_literal/compiler": {
+  "median_ns": 567.93,
+  "low_ns": 565.991,
+  "high_ns": 569.991,
+  "throughput": {
+   "Bytes": 59
+  }
+ },
+ "compile/php/hash_literal/end_to_end": {
+  "median_ns": 2614.383,
+  "low_ns": 2607.034,
+  "high_ns": 2633.263,
+  "throughput": {
+   "Bytes": 59
+  }
+ },
+ "compile/php/in_array/compiler": {
+  "median_ns": 484.283,
+  "low_ns": 482.576,
+  "high_ns": 484.941,
+  "throughput": {
+   "Bytes": 67
+  }
+ },
+ "compile/php/in_array/end_to_end": {
+  "median_ns": 2123.014,
+  "low_ns": 2113.354,
+  "high_ns": 2131.944,
+  "throughput": {
+   "Bytes": 67
+  }
+ },
+ "compile/php/index/compiler": {
+  "median_ns": 201.148,
+  "low_ns": 199.756,
+  "high_ns": 202.935,
+  "throughput": {
+   "Bytes": 23
+  }
+ },
+ "compile/php/index/end_to_end": {
+  "median_ns": 1406.778,
+  "low_ns": 1401.941,
+  "high_ns": 1412.901,
+  "throughput": {
+   "Bytes": 23
+  }
+ },
+ "compile/php/large_sum/compiler": {
+  "median_ns": 5838.417,
+  "low_ns": 5821.876,
+  "high_ns": 5862.102,
+  "throughput": {
+   "Bytes": 1501
+  }
+ },
+ "compile/php/large_sum/end_to_end": {
+  "median_ns": 45840.672,
+  "low_ns": 45088.847,
+  "high_ns": 46070.595,
+  "throughput": {
+   "Bytes": 1501
+  }
+ },
+ "compile/php/matches/compiler": {
+  "median_ns": 331.636,
+  "low_ns": 330.57,
+  "high_ns": 333.369,
+  "throughput": {
+   "Bytes": 349
+  }
+ },
+ "compile/php/matches/end_to_end": {
+  "median_ns": 2133.093,
+  "low_ns": 2124.923,
+  "high_ns": 2144.039,
+  "throughput": {
+   "Bytes": 349
+  }
+ },
+ "compile/php/min_max/compiler": {
+  "median_ns": 516.256,
+  "low_ns": 511.81,
+  "high_ns": 518.789,
+  "throughput": {
+   "Bytes": 32
+  }
+ },
+ "compile/php/min_max/end_to_end": {
+  "median_ns": 2143.077,
+  "low_ns": 2140.306,
+  "high_ns": 2150.629,
+  "throughput": {
+   "Bytes": 32
+  }
+ },
+ "compile/php/null_coalesce/compiler": {
+  "median_ns": 84.376,
+  "low_ns": 84.168,
+  "high_ns": 84.724,
+  "throughput": {
+   "Bytes": 18
+  }
+ },
+ "compile/php/null_coalesce/end_to_end": {
+  "median_ns": 1206.354,
+  "low_ns": 1201.235,
+  "high_ns": 1210.521,
+  "throughput": {
+   "Bytes": 18
+  }
+ },
+ "compile/php/range_in/compiler": {
+  "median_ns": 163.997,
+  "low_ns": 163.488,
+  "high_ns": 164.797,
+  "throughput": {
+   "Bytes": 34
+  }
+ },
+ "compile/php/range_in/end_to_end": {
+  "median_ns": 1051.789,
+  "low_ns": 1046.02,
+  "high_ns": 1057.177,
+  "throughput": {
+   "Bytes": 34
+  }
+ },
+ "compile/php/rule_complex/compiler": {
+  "median_ns": 946.571,
+  "low_ns": 945.154,
+  "high_ns": 949.763,
+  "throughput": {
+   "Bytes": 149
+  }
+ },
+ "compile/php/rule_complex/end_to_end": {
+  "median_ns": 5295.204,
+  "low_ns": 5275.465,
+  "high_ns": 5306.199,
+  "throughput": {
+   "Bytes": 149
+  }
+ },
+ "compile/php/starts_with/compiler": {
+  "median_ns": 151.679,
+  "low_ns": 150.416,
+  "high_ns": 152.641,
+  "throughput": {
+   "Bytes": 30
+  }
+ },
+ "compile/php/starts_with/end_to_end": {
+  "median_ns": 1286.947,
+  "low_ns": 1283.098,
+  "high_ns": 1290.096,
+  "throughput": {
+   "Bytes": 30
+  }
+ },
+ "compile/php/ternary/compiler": {
+  "median_ns": 311.39,
+  "low_ns": 310.11,
+  "high_ns": 312.899,
+  "throughput": {
+   "Bytes": 40
+  }
+ },
+ "compile/php/ternary/end_to_end": {
+  "median_ns": 1905.773,
+  "low_ns": 1895.799,
+  "high_ns": 1921.891,
+  "throughput": {
+   "Bytes": 40
+  }
+ },
+ "compile/php/tiny_literal/compiler": {
+  "median_ns": 59.208,
+  "low_ns": 58.833,
+  "high_ns": 59.644,
+  "throughput": {
+   "Bytes": 1
+  }
+ },
+ "compile/php/tiny_literal/end_to_end": {
+  "median_ns": 628.287,
+  "low_ns": 623.242,
+  "high_ns": 631.223,
+  "throughput": {
+   "Bytes": 1
+  }
+ },
+ "compile/php/tiny_var/compiler": {
+  "median_ns": 21.371,
+  "low_ns": 21.223,
+  "high_ns": 21.456,
+  "throughput": {
+   "Bytes": 2
+  }
+ },
+ "compile/php/tiny_var/end_to_end": {
+  "median_ns": 696.64,
+  "low_ns": 695.663,
+  "high_ns": 701.031,
+  "throughput": {
+   "Bytes": 2
+  }
+ },
+ "concurrency/cold_parse/shared_unique_expressions/1_threads": {
+  "median_ns": 4547.017,
+  "low_ns": 4324.707,
+  "high_ns": 4853.102,
+  "throughput": {
+   "Elements": 1
+  }
+ },
+ "concurrency/cold_parse/shared_unique_expressions/2_threads": {
+  "median_ns": 21460.347,
+  "low_ns": 19963.526,
+  "high_ns": 22538.377,
+  "throughput": {
+   "Elements": 2
+  }
+ },
+ "concurrency/cold_parse/shared_unique_expressions/4_threads": {
+  "median_ns": 44012.038,
+  "low_ns": 37602.652,
+  "high_ns": 51253.733,
+  "throughput": {
+   "Elements": 4
+  }
+ },
+ "concurrency/cold_parse/shared_unique_expressions/8_threads": {
+  "median_ns": 132300.646,
+  "low_ns": 121884.721,
+  "high_ns": 136645.455,
+  "throughput": {
+   "Elements": 8
+  }
+ },
+ "concurrency/evaluate_str/own_instance/1_threads": {
+  "median_ns": 4880.107,
+  "low_ns": 4863.62,
+  "high_ns": 4902.766,
+  "throughput": {
+   "Elements": 1
+  }
+ },
+ "concurrency/evaluate_str/own_instance/2_threads": {
+  "median_ns": 5992.472,
+  "low_ns": 5861.803,
+  "high_ns": 6114.782,
+  "throughput": {
+   "Elements": 2
+  }
+ },
+ "concurrency/evaluate_str/own_instance/4_threads": {
+  "median_ns": 6658.509,
+  "low_ns": 6301.601,
+  "high_ns": 6853.14,
+  "throughput": {
+   "Elements": 4
+  }
+ },
+ "concurrency/evaluate_str/own_instance/8_threads": {
+  "median_ns": 6687.156,
+  "low_ns": 6463.375,
+  "high_ns": 7061.836,
+  "throughput": {
+   "Elements": 8
+  }
+ },
+ "concurrency/evaluate_str/shared_distinct_keys/1_threads": {
+  "median_ns": 5267.663,
+  "low_ns": 5255.69,
+  "high_ns": 5306.085,
+  "throughput": {
+   "Elements": 1
+  }
+ },
+ "concurrency/evaluate_str/shared_distinct_keys/2_threads": {
+  "median_ns": 6263.613,
+  "low_ns": 6135.169,
+  "high_ns": 6438.321,
+  "throughput": {
+   "Elements": 2
+  }
+ },
+ "concurrency/evaluate_str/shared_distinct_keys/4_threads": {
+  "median_ns": 7383.171,
+  "low_ns": 6914.698,
+  "high_ns": 7696.93,
+  "throughput": {
+   "Elements": 4
+  }
+ },
+ "concurrency/evaluate_str/shared_distinct_keys/8_threads": {
+  "median_ns": 20915.356,
+  "low_ns": 20652.838,
+  "high_ns": 21282.768,
+  "throughput": {
+   "Elements": 8
+  }
+ },
+ "concurrency/evaluate_str/shared_parsed_no_cache/1_threads": {
+  "median_ns": 692.746,
+  "low_ns": 688.937,
+  "high_ns": 699.198,
+  "throughput": {
+   "Elements": 1
+  }
+ },
+ "concurrency/evaluate_str/shared_parsed_no_cache/2_threads": {
+  "median_ns": 997.762,
+  "low_ns": 960.572,
+  "high_ns": 1054.439,
+  "throughput": {
+   "Elements": 2
+  }
+ },
+ "concurrency/evaluate_str/shared_parsed_no_cache/4_threads": {
+  "median_ns": 1330.983,
+  "low_ns": 1297.646,
+  "high_ns": 1357.957,
+  "throughput": {
+   "Elements": 4
+  }
+ },
+ "concurrency/evaluate_str/shared_parsed_no_cache/8_threads": {
+  "median_ns": 1630.07,
+  "low_ns": 1597.056,
+  "high_ns": 1659.79,
+  "throughput": {
+   "Elements": 8
+  }
+ },
+ "concurrency/evaluate_str/shared_same_key/1_threads": {
+  "median_ns": 4929.362,
+  "low_ns": 4907.89,
+  "high_ns": 4947.62,
+  "throughput": {
+   "Elements": 1
+  }
+ },
+ "concurrency/evaluate_str/shared_same_key/2_threads": {
+  "median_ns": 5683.431,
+  "low_ns": 5635.897,
+  "high_ns": 5749.888,
+  "throughput": {
+   "Elements": 2
+  }
+ },
+ "concurrency/evaluate_str/shared_same_key/4_threads": {
+  "median_ns": 8486.504,
+  "low_ns": 7529.731,
+  "high_ns": 8978.759,
+  "throughput": {
+   "Elements": 4
+  }
+ },
+ "concurrency/evaluate_str/shared_same_key/8_threads": {
+  "median_ns": 17543.012,
+  "low_ns": 16189.014,
+  "high_ns": 18266.667,
+  "throughput": {
+   "Elements": 8
+  }
+ },
+ "evaluate/arrays/in_array_1000": {
+  "median_ns": 11474.047,
+  "low_ns": 11408.818,
+  "high_ns": 11745.302,
+  "throughput": null
+ },
+ "evaluate/arrays/in_range_1000": {
+  "median_ns": 46750.442,
+  "low_ns": 46504.034,
+  "high_ns": 46922.719,
+  "throughput": null
+ },
+ "evaluate/arrays/index_1000": {
+  "median_ns": 62.609,
+  "low_ns": 62.002,
+  "high_ns": 62.913,
+  "throughput": null
+ },
+ "evaluate/arrays/literal_10": {
+  "median_ns": 820.276,
+  "low_ns": 815.392,
+  "high_ns": 824.376,
+  "throughput": null
+ },
+ "evaluate/arrays/literal_nested": {
+  "median_ns": 768.568,
+  "low_ns": 761.348,
+  "high_ns": 773.25,
+  "throughput": null
+ },
+ "evaluate/arrays/max_1000": {
+  "median_ns": 10366.721,
+  "low_ns": 10327.858,
+  "high_ns": 10397.456,
+  "throughput": null
+ },
+ "evaluate/arrays/range_1_1000": {
+  "median_ns": 58651.565,
+  "low_ns": 51845.578,
+  "high_ns": 62954.252,
+  "throughput": null
+ },
+ "evaluate/arrays/range_count": {
+  "median_ns": 45885.201,
+  "low_ns": 45417.628,
+  "high_ns": 46201.67,
+  "throughput": null
+ },
+ "evaluate/by_variable_count/102_vars/node": {
+  "median_ns": 108.188,
+  "low_ns": 107.807,
+  "high_ns": 108.517,
+  "throughput": null
+ },
+ "evaluate/by_variable_count/102_vars/str": {
+  "median_ns": 16414.6,
+  "low_ns": 16380.464,
+  "high_ns": 16433.77,
+  "throughput": null
+ },
+ "evaluate/by_variable_count/22_vars/node": {
+  "median_ns": 109.421,
+  "low_ns": 109.21,
+  "high_ns": 109.769,
+  "throughput": null
+ },
+ "evaluate/by_variable_count/22_vars/str": {
+  "median_ns": 4605.557,
+  "low_ns": 4578.795,
+  "high_ns": 4633.533,
+  "throughput": null
+ },
+ "evaluate/by_variable_count/2_vars/node": {
+  "median_ns": 108.448,
+  "low_ns": 108.173,
+  "high_ns": 109.135,
+  "throughput": null
+ },
+ "evaluate/by_variable_count/2_vars/str": {
+  "median_ns": 1407.269,
+  "low_ns": 1402.48,
+  "high_ns": 1411.793,
+  "throughput": null
+ },
+ "evaluate/by_variable_count/7_vars/node": {
+  "median_ns": 108.952,
+  "low_ns": 108.497,
+  "high_ns": 109.2,
+  "throughput": null
+ },
+ "evaluate/by_variable_count/7_vars/str": {
+  "median_ns": 2286.649,
+  "low_ns": 2279.945,
+  "high_ns": 2292.466,
+  "throughput": null
+ },
+ "evaluate/functions/builtin_max/js": {
+  "median_ns": 91.855,
+  "low_ns": 91.702,
+  "high_ns": 92.126,
+  "throughput": null
+ },
+ "evaluate/functions/builtin_max/php": {
+  "median_ns": 90.449,
+  "low_ns": 90.294,
+  "high_ns": 90.824,
+  "throughput": null
+ },
+ "evaluate/functions/custom_1_arg/js": {
+  "median_ns": 62.489,
+  "low_ns": 62.232,
+  "high_ns": 62.728,
+  "throughput": null
+ },
+ "evaluate/functions/custom_1_arg/php": {
+  "median_ns": 61.994,
+  "low_ns": 61.796,
+  "high_ns": 62.096,
+  "throughput": null
+ },
+ "evaluate/functions/custom_3_args/js": {
+  "median_ns": 95.534,
+  "low_ns": 95.255,
+  "high_ns": 95.805,
+  "throughput": null
+ },
+ "evaluate/functions/custom_3_args/php": {
+  "median_ns": 93.602,
+  "low_ns": 93.301,
+  "high_ns": 94.004,
+  "throughput": null
+ },
+ "evaluate/functions/custom_in_expression/js": {
+  "median_ns": 226.221,
+  "low_ns": 225.347,
+  "high_ns": 226.947,
+  "throughput": null
+ },
+ "evaluate/functions/custom_in_expression/php": {
+  "median_ns": 240.429,
+  "low_ns": 239.437,
+  "high_ns": 241.69,
+  "throughput": null
+ },
+ "evaluate/functions/custom_nested_3/js": {
+  "median_ns": 144.451,
+  "low_ns": 143.758,
+  "high_ns": 149.793,
+  "throughput": null
+ },
+ "evaluate/functions/custom_nested_3/php": {
+  "median_ns": 143.211,
+  "low_ns": 142.953,
+  "high_ns": 143.962,
+  "throughput": null
+ },
+ "evaluate/layers/js/arith_mixed/node": {
+  "median_ns": 304.885,
+  "low_ns": 303.084,
+  "high_ns": 306.796,
+  "throughput": null
+ },
+ "evaluate/layers/js/arith_mixed/nodes": {
+  "median_ns": 327.571,
+  "low_ns": 323.744,
+  "high_ns": 329.536,
+  "throughput": null
+ },
+ "evaluate/layers/js/arith_mixed/parsed": {
+  "median_ns": 347.892,
+  "low_ns": 346.712,
+  "high_ns": 349.222,
+  "throughput": null
+ },
+ "evaluate/layers/js/arith_mixed/str": {
+  "median_ns": 3037.551,
+  "low_ns": 3025.323,
+  "high_ns": 3048.66,
+  "throughput": null
+ },
+ "evaluate/layers/js/arith_small/node": {
+  "median_ns": 114.176,
+  "low_ns": 112.757,
+  "high_ns": 114.96,
+  "throughput": null
+ },
+ "evaluate/layers/js/arith_small/nodes": {
+  "median_ns": 115.109,
+  "low_ns": 113.549,
+  "high_ns": 117.231,
+  "throughput": null
+ },
+ "evaluate/layers/js/arith_small/parsed": {
+  "median_ns": 156.571,
+  "low_ns": 155.881,
+  "high_ns": 157.998,
+  "throughput": null
+ },
+ "evaluate/layers/js/arith_small/str": {
+  "median_ns": 1450.756,
+  "low_ns": 1439.373,
+  "high_ns": 1459.282,
+  "throughput": null
+ },
+ "evaluate/layers/js/array_literal/node": {
+  "median_ns": 554.692,
+  "low_ns": 551.322,
+  "high_ns": 558.176,
+  "throughput": null
+ },
+ "evaluate/layers/js/array_literal/nodes": {
+  "median_ns": 563.5,
+  "low_ns": 560.929,
+  "high_ns": 568.155,
+  "throughput": null
+ },
+ "evaluate/layers/js/array_literal/parsed": {
+  "median_ns": 636.693,
+  "low_ns": 628.685,
+  "high_ns": 642.914,
+  "throughput": null
+ },
+ "evaluate/layers/js/array_literal/str": {
+  "median_ns": 2375.854,
+  "low_ns": 2371.649,
+  "high_ns": 2385.161,
+  "throughput": null
+ },
+ "evaluate/layers/js/cmp_logic/node": {
+  "median_ns": 186.097,
+  "low_ns": 183.082,
+  "high_ns": 189.389,
+  "throughput": null
+ },
+ "evaluate/layers/js/cmp_logic/nodes": {
+  "median_ns": 280.1,
+  "low_ns": 254.837,
+  "high_ns": 324.369,
+  "throughput": null
+ },
+ "evaluate/layers/js/cmp_logic/parsed": {
+  "median_ns": 329.524,
+  "low_ns": 267.954,
+  "high_ns": 409.343,
+  "throughput": null
+ },
+ "evaluate/layers/js/cmp_logic/str": {
+  "median_ns": 2525.425,
+  "low_ns": 2320.727,
+  "high_ns": 2710.972,
+  "throughput": null
+ },
+ "evaluate/layers/js/concat/node": {
+  "median_ns": 418.472,
+  "low_ns": 415.234,
+  "high_ns": 422.611,
+  "throughput": null
+ },
+ "evaluate/layers/js/concat/nodes": {
+  "median_ns": 418.944,
+  "low_ns": 417.528,
+  "high_ns": 421.697,
+  "throughput": null
+ },
+ "evaluate/layers/js/concat/parsed": {
+  "median_ns": 470.44,
+  "low_ns": 468.366,
+  "high_ns": 472.56,
+  "throughput": null
+ },
+ "evaluate/layers/js/concat/str": {
+  "median_ns": 2050.003,
+  "low_ns": 2044.576,
+  "high_ns": 2068.028,
+  "throughput": null
+ },
+ "evaluate/layers/js/contains/node": {
+  "median_ns": 130.893,
+  "low_ns": 130.371,
+  "high_ns": 131.342,
+  "throughput": null
+ },
+ "evaluate/layers/js/contains/nodes": {
+  "median_ns": 133.772,
+  "low_ns": 132.91,
+  "high_ns": 135.162,
+  "throughput": null
+ },
+ "evaluate/layers/js/contains/parsed": {
+  "median_ns": 170.836,
+  "low_ns": 169.639,
+  "high_ns": 171.939,
+  "throughput": null
+ },
+ "evaluate/layers/js/contains/str": {
+  "median_ns": 1211.867,
+  "low_ns": 1200.698,
+  "high_ns": 1221.421,
+  "throughput": null
+ },
+ "evaluate/layers/js/deep_nested/node": {
+  "median_ns": 1028.655,
+  "low_ns": 1027.898,
+  "high_ns": 1030.981,
+  "throughput": null
+ },
+ "evaluate/layers/js/deep_nested/nodes": {
+  "median_ns": 1038.345,
+  "low_ns": 1036.891,
+  "high_ns": 1040.186,
+  "throughput": null
+ },
+ "evaluate/layers/js/deep_nested/parsed": {
+  "median_ns": 1077.021,
+  "low_ns": 1074.428,
+  "high_ns": 1080.686,
+  "throughput": null
+ },
+ "evaluate/layers/js/deep_nested/str": {
+  "median_ns": 12813.545,
+  "low_ns": 12783.612,
+  "high_ns": 12852.311,
+  "throughput": null
+ },
+ "evaluate/layers/js/hash_index/node": {
+  "median_ns": 375.39,
+  "low_ns": 373.983,
+  "high_ns": 376.894,
+  "throughput": null
+ },
+ "evaluate/layers/js/hash_index/nodes": {
+  "median_ns": 393.742,
+  "low_ns": 390.528,
+  "high_ns": 399.619,
+  "throughput": null
+ },
+ "evaluate/layers/js/hash_index/parsed": {
+  "median_ns": 434.391,
+  "low_ns": 431.781,
+  "high_ns": 436.653,
+  "throughput": null
+ },
+ "evaluate/layers/js/hash_index/str": {
+  "median_ns": 2254.605,
+  "low_ns": 2247.259,
+  "high_ns": 2262.462,
+  "throughput": null
+ },
+ "evaluate/layers/js/hash_literal/node": {
+  "median_ns": 506.557,
+  "low_ns": 503.927,
+  "high_ns": 508.136,
+  "throughput": null
+ },
+ "evaluate/layers/js/hash_literal/nodes": {
+  "median_ns": 521.696,
+  "low_ns": 518.506,
+  "high_ns": 525.46,
+  "throughput": null
+ },
+ "evaluate/layers/js/hash_literal/parsed": {
+  "median_ns": 554.526,
+  "low_ns": 552.943,
+  "high_ns": 555.119,
+  "throughput": null
+ },
+ "evaluate/layers/js/hash_literal/str": {
+  "median_ns": 2651.502,
+  "low_ns": 2631.851,
+  "high_ns": 2666.57,
+  "throughput": null
+ },
+ "evaluate/layers/js/in_array/node": {
+  "median_ns": 356.924,
+  "low_ns": 349.207,
+  "high_ns": 370.42,
+  "throughput": null
+ },
+ "evaluate/layers/js/in_array/nodes": {
+  "median_ns": 345.007,
+  "low_ns": 343.354,
+  "high_ns": 352.665,
+  "throughput": null
+ },
+ "evaluate/layers/js/in_array/parsed": {
+  "median_ns": 400.551,
+  "low_ns": 393.219,
+  "high_ns": 410.064,
+  "throughput": null
+ },
+ "evaluate/layers/js/in_array/str": {
+  "median_ns": 2084.485,
+  "low_ns": 2072.846,
+  "high_ns": 2126.64,
+  "throughput": null
+ },
+ "evaluate/layers/js/index/node": {
+  "median_ns": 143.711,
+  "low_ns": 143.364,
+  "high_ns": 144.549,
+  "throughput": null
+ },
+ "evaluate/layers/js/index/nodes": {
+  "median_ns": 151.516,
+  "low_ns": 150.926,
+  "high_ns": 152.333,
+  "throughput": null
+ },
+ "evaluate/layers/js/index/parsed": {
+  "median_ns": 183.281,
+  "low_ns": 181.617,
+  "high_ns": 184.205,
+  "throughput": null
+ },
+ "evaluate/layers/js/index/str": {
+  "median_ns": 1366.175,
+  "low_ns": 1359.434,
+  "high_ns": 1371.791,
+  "throughput": null
+ },
+ "evaluate/layers/js/large_sum/node": {
+  "median_ns": 6043.181,
+  "low_ns": 6020.726,
+  "high_ns": 6074.803,
+  "throughput": null
+ },
+ "evaluate/layers/js/large_sum/nodes": {
+  "median_ns": 6027.825,
+  "low_ns": 6010.467,
+  "high_ns": 6040.618,
+  "throughput": null
+ },
+ "evaluate/layers/js/large_sum/parsed": {
+  "median_ns": 6142.817,
+  "low_ns": 6119.637,
+  "high_ns": 6155.386,
+  "throughput": null
+ },
+ "evaluate/layers/js/large_sum/str": {
+  "median_ns": 45773.168,
+  "low_ns": 45554.979,
+  "high_ns": 45973.022,
+  "throughput": null
+ },
+ "evaluate/layers/js/matches/node": {
+  "median_ns": 207.269,
+  "low_ns": 205.691,
+  "high_ns": 208.236,
+  "throughput": null
+ },
+ "evaluate/layers/js/matches/nodes": {
+  "median_ns": 207.461,
+  "low_ns": 206.099,
+  "high_ns": 208.355,
+  "throughput": null
+ },
+ "evaluate/layers/js/matches/parsed": {
+  "median_ns": 269.364,
+  "low_ns": 263.762,
+  "high_ns": 278.745,
+  "throughput": null
+ },
+ "evaluate/layers/js/matches/str": {
+  "median_ns": 2032.644,
+  "low_ns": 2023.757,
+  "high_ns": 2050.394,
+  "throughput": null
+ },
+ "evaluate/layers/js/min_max/node": {
+  "median_ns": 234.988,
+  "low_ns": 233.276,
+  "high_ns": 235.837,
+  "throughput": null
+ },
+ "evaluate/layers/js/min_max/nodes": {
+  "median_ns": 234.536,
+  "low_ns": 233.282,
+  "high_ns": 236.284,
+  "throughput": null
+ },
+ "evaluate/layers/js/min_max/parsed": {
+  "median_ns": 296.449,
+  "low_ns": 293.81,
+  "high_ns": 298.443,
+  "throughput": null
+ },
+ "evaluate/layers/js/min_max/str": {
+  "median_ns": 1957.175,
+  "low_ns": 1951.396,
+  "high_ns": 1963.024,
+  "throughput": null
+ },
+ "evaluate/layers/js/null_coalesce/node": {
+  "median_ns": 46.927,
+  "low_ns": 46.768,
+  "high_ns": 47.282,
+  "throughput": null
+ },
+ "evaluate/layers/js/null_coalesce/nodes": {
+  "median_ns": 49.118,
+  "low_ns": 48.388,
+  "high_ns": 49.521,
+  "throughput": null
+ },
+ "evaluate/layers/js/null_coalesce/parsed": {
+  "median_ns": 98.55,
+  "low_ns": 98.186,
+  "high_ns": 99.42,
+  "throughput": null
+ },
+ "evaluate/layers/js/null_coalesce/str": {
+  "median_ns": 1253.487,
+  "low_ns": 1226.523,
+  "high_ns": 1296.404,
+  "throughput": null
+ },
+ "evaluate/layers/js/range_in/node": {
+  "median_ns": 4914.289,
+  "low_ns": 4882.214,
+  "high_ns": 4969.286,
+  "throughput": null
+ },
+ "evaluate/layers/js/range_in/nodes": {
+  "median_ns": 4930.733,
+  "low_ns": 4885.101,
+  "high_ns": 4953.977,
+  "throughput": null
+ },
+ "evaluate/layers/js/range_in/parsed": {
+  "median_ns": 4981.933,
+  "low_ns": 4922.801,
+  "high_ns": 5033.488,
+  "throughput": null
+ },
+ "evaluate/layers/js/range_in/str": {
+  "median_ns": 6038.241,
+  "low_ns": 5939.292,
+  "high_ns": 6093.772,
+  "throughput": null
+ },
+ "evaluate/layers/js/rule_complex/node": {
+  "median_ns": 557.134,
+  "low_ns": 553.74,
+  "high_ns": 560.11,
+  "throughput": null
+ },
+ "evaluate/layers/js/rule_complex/nodes": {
+  "median_ns": 561.549,
+  "low_ns": 557.214,
+  "high_ns": 566.723,
+  "throughput": null
+ },
+ "evaluate/layers/js/rule_complex/parsed": {
+  "median_ns": 715.622,
+  "low_ns": 710.321,
+  "high_ns": 719.812,
+  "throughput": null
+ },
+ "evaluate/layers/js/rule_complex/str": {
+  "median_ns": 4889.058,
+  "low_ns": 4867.17,
+  "high_ns": 4919.568,
+  "throughput": null
+ },
+ "evaluate/layers/js/starts_with/node": {
+  "median_ns": 127.116,
+  "low_ns": 126.451,
+  "high_ns": 127.865,
+  "throughput": null
+ },
+ "evaluate/layers/js/starts_with/nodes": {
+  "median_ns": 129.848,
+  "low_ns": 129.088,
+  "high_ns": 130.4,
+  "throughput": null
+ },
+ "evaluate/layers/js/starts_with/parsed": {
+  "median_ns": 169.056,
+  "low_ns": 167.543,
+  "high_ns": 171.582,
+  "throughput": null
+ },
+ "evaluate/layers/js/starts_with/str": {
+  "median_ns": 1261.521,
+  "low_ns": 1257.465,
+  "high_ns": 1267.275,
+  "throughput": null
+ },
+ "evaluate/layers/js/ternary/node": {
+  "median_ns": 68.801,
+  "low_ns": 68.399,
+  "high_ns": 69.488,
+  "throughput": null
+ },
+ "evaluate/layers/js/ternary/nodes": {
+  "median_ns": 79.969,
+  "low_ns": 76.631,
+  "high_ns": 81.986,
+  "throughput": null
+ },
+ "evaluate/layers/js/ternary/parsed": {
+  "median_ns": 116.462,
+  "low_ns": 113.543,
+  "high_ns": 121.732,
+  "throughput": null
+ },
+ "evaluate/layers/js/ternary/str": {
+  "median_ns": 1677.052,
+  "low_ns": 1669.316,
+  "high_ns": 1693.249,
+  "throughput": null
+ },
+ "evaluate/layers/js/tiny_literal/node": {
+  "median_ns": 9.567,
+  "low_ns": 9.135,
+  "high_ns": 10.1,
+  "throughput": null
+ },
+ "evaluate/layers/js/tiny_literal/nodes": {
+  "median_ns": 13.739,
+  "low_ns": 11.095,
+  "high_ns": 15.92,
+  "throughput": null
+ },
+ "evaluate/layers/js/tiny_literal/parsed": {
+  "median_ns": 18.029,
+  "low_ns": 17.879,
+  "high_ns": 18.59,
+  "throughput": null
+ },
+ "evaluate/layers/js/tiny_literal/str": {
+  "median_ns": 672.655,
+  "low_ns": 635.313,
+  "high_ns": 757.724,
+  "throughput": null
+ },
+ "evaluate/layers/js/tiny_var/node": {
+  "median_ns": 37.697,
+  "low_ns": 27.845,
+  "high_ns": 48.899,
+  "throughput": null
+ },
+ "evaluate/layers/js/tiny_var/nodes": {
+  "median_ns": 22.998,
+  "low_ns": 22.788,
+  "high_ns": 23.292,
+  "throughput": null
+ },
+ "evaluate/layers/js/tiny_var/parsed": {
+  "median_ns": 62.432,
+  "low_ns": 61.741,
+  "high_ns": 62.874,
+  "throughput": null
+ },
+ "evaluate/layers/js/tiny_var/str": {
+  "median_ns": 798.11,
+  "low_ns": 774.233,
+  "high_ns": 823.147,
+  "throughput": null
+ },
+ "evaluate/layers/php/arith_mixed/node": {
+  "median_ns": 301.356,
+  "low_ns": 299.659,
+  "high_ns": 303.052,
+  "throughput": null
+ },
+ "evaluate/layers/php/arith_mixed/nodes": {
+  "median_ns": 299.748,
+  "low_ns": 297.778,
+  "high_ns": 303.884,
+  "throughput": null
+ },
+ "evaluate/layers/php/arith_mixed/parsed": {
+  "median_ns": 356.772,
+  "low_ns": 355.445,
+  "high_ns": 357.662,
+  "throughput": null
+ },
+ "evaluate/layers/php/arith_mixed/str": {
+  "median_ns": 3063.092,
+  "low_ns": 3046.717,
+  "high_ns": 3132.314,
+  "throughput": null
+ },
+ "evaluate/layers/php/arith_small/node": {
+  "median_ns": 112.902,
+  "low_ns": 111.243,
+  "high_ns": 114.647,
+  "throughput": null
+ },
+ "evaluate/layers/php/arith_small/nodes": {
+  "median_ns": 112.97,
+  "low_ns": 112.715,
+  "high_ns": 113.407,
+  "throughput": null
+ },
+ "evaluate/layers/php/arith_small/parsed": {
+  "median_ns": 165.368,
+  "low_ns": 164.572,
+  "high_ns": 166.745,
+  "throughput": null
+ },
+ "evaluate/layers/php/arith_small/str": {
+  "median_ns": 1456.015,
+  "low_ns": 1448.709,
+  "high_ns": 1467.669,
+  "throughput": null
+ },
+ "evaluate/layers/php/array_literal/node": {
+  "median_ns": 547.133,
+  "low_ns": 546.706,
+  "high_ns": 548.184,
+  "throughput": null
+ },
+ "evaluate/layers/php/array_literal/nodes": {
+  "median_ns": 551.297,
+  "low_ns": 551.032,
+  "high_ns": 551.704,
+  "throughput": null
+ },
+ "evaluate/layers/php/array_literal/parsed": {
+  "median_ns": 610.38,
+  "low_ns": 608.288,
+  "high_ns": 611.8,
+  "throughput": null
+ },
+ "evaluate/layers/php/array_literal/str": {
+  "median_ns": 2317.254,
+  "low_ns": 2306.249,
+  "high_ns": 2329.903,
+  "throughput": null
+ },
+ "evaluate/layers/php/cmp_logic/node": {
+  "median_ns": 163.802,
+  "low_ns": 163.469,
+  "high_ns": 164.826,
+  "throughput": null
+ },
+ "evaluate/layers/php/cmp_logic/nodes": {
+  "median_ns": 167.345,
+  "low_ns": 166.519,
+  "high_ns": 168.4,
+  "throughput": null
+ },
+ "evaluate/layers/php/cmp_logic/parsed": {
+  "median_ns": 240.78,
+  "low_ns": 239.862,
+  "high_ns": 241.592,
+  "throughput": null
+ },
+ "evaluate/layers/php/cmp_logic/str": {
+  "median_ns": 2108.02,
+  "low_ns": 2092.828,
+  "high_ns": 2113.993,
+  "throughput": null
+ },
+ "evaluate/layers/php/concat/node": {
+  "median_ns": 357.361,
+  "low_ns": 354.594,
+  "high_ns": 359.479,
+  "throughput": null
+ },
+ "evaluate/layers/php/concat/nodes": {
+  "median_ns": 367.841,
+  "low_ns": 365.897,
+  "high_ns": 370.563,
+  "throughput": null
+ },
+ "evaluate/layers/php/concat/parsed": {
+  "median_ns": 414.653,
+  "low_ns": 412.876,
+  "high_ns": 415.8,
+  "throughput": null
+ },
+ "evaluate/layers/php/concat/str": {
+  "median_ns": 2019.091,
+  "low_ns": 2015.554,
+  "high_ns": 2023.534,
+  "throughput": null
+ },
+ "evaluate/layers/php/contains/node": {
+  "median_ns": 136.194,
+  "low_ns": 135.319,
+  "high_ns": 136.781,
+  "throughput": null
+ },
+ "evaluate/layers/php/contains/nodes": {
+  "median_ns": 137.397,
+  "low_ns": 137.135,
+  "high_ns": 137.594,
+  "throughput": null
+ },
+ "evaluate/layers/php/contains/parsed": {
+  "median_ns": 176.726,
+  "low_ns": 176.212,
+  "high_ns": 177.155,
+  "throughput": null
+ },
+ "evaluate/layers/php/contains/str": {
+  "median_ns": 1201.704,
+  "low_ns": 1199.978,
+  "high_ns": 1205.17,
+  "throughput": null
+ },
+ "evaluate/layers/php/deep_nested/node": {
+  "median_ns": 1350.418,
+  "low_ns": 1344.247,
+  "high_ns": 1356.203,
+  "throughput": null
+ },
+ "evaluate/layers/php/deep_nested/nodes": {
+  "median_ns": 1462.451,
+  "low_ns": 1401.178,
+  "high_ns": 1516.871,
+  "throughput": null
+ },
+ "evaluate/layers/php/deep_nested/parsed": {
+  "median_ns": 1486.367,
+  "low_ns": 1452.164,
+  "high_ns": 1534.185,
+  "throughput": null
+ },
+ "evaluate/layers/php/deep_nested/str": {
+  "median_ns": 13667.854,
+  "low_ns": 13597.535,
+  "high_ns": 13731.935,
+  "throughput": null
+ },
+ "evaluate/layers/php/hash_index/node": {
+  "median_ns": 383.673,
+  "low_ns": 381.159,
+  "high_ns": 386.448,
+  "throughput": null
+ },
+ "evaluate/layers/php/hash_index/nodes": {
+  "median_ns": 381.228,
+  "low_ns": 380.118,
+  "high_ns": 382.434,
+  "throughput": null
+ },
+ "evaluate/layers/php/hash_index/parsed": {
+  "median_ns": 437.644,
+  "low_ns": 436.966,
+  "high_ns": 439.078,
+  "throughput": null
+ },
+ "evaluate/layers/php/hash_index/str": {
+  "median_ns": 2197.769,
+  "low_ns": 2190.541,
+  "high_ns": 2209.154,
+  "throughput": null
+ },
+ "evaluate/layers/php/hash_literal/node": {
+  "median_ns": 492.836,
+  "low_ns": 490.692,
+  "high_ns": 494.922,
+  "throughput": null
+ },
+ "evaluate/layers/php/hash_literal/nodes": {
+  "median_ns": 508.814,
+  "low_ns": 507.333,
+  "high_ns": 511.571,
+  "throughput": null
+ },
+ "evaluate/layers/php/hash_literal/parsed": {
+  "median_ns": 549.016,
+  "low_ns": 546.591,
+  "high_ns": 550.196,
+  "throughput": null
+ },
+ "evaluate/layers/php/hash_literal/str": {
+  "median_ns": 2662.782,
+  "low_ns": 2649.531,
+  "high_ns": 2676.535,
+  "throughput": null
+ },
+ "evaluate/layers/php/in_array/node": {
+  "median_ns": 321.537,
+  "low_ns": 318.406,
+  "high_ns": 329.306,
+  "throughput": null
+ },
+ "evaluate/layers/php/in_array/nodes": {
+  "median_ns": 326.996,
+  "low_ns": 324.618,
+  "high_ns": 329.238,
+  "throughput": null
+ },
+ "evaluate/layers/php/in_array/parsed": {
+  "median_ns": 376.996,
+  "low_ns": 373.822,
+  "high_ns": 380.067,
+  "throughput": null
+ },
+ "evaluate/layers/php/in_array/str": {
+  "median_ns": 1967.939,
+  "low_ns": 1961.984,
+  "high_ns": 1984.523,
+  "throughput": null
+ },
+ "evaluate/layers/php/index/node": {
+  "median_ns": 139.796,
+  "low_ns": 139.294,
+  "high_ns": 140.061,
+  "throughput": null
+ },
+ "evaluate/layers/php/index/nodes": {
+  "median_ns": 144.945,
+  "low_ns": 144.017,
+  "high_ns": 146.838,
+  "throughput": null
+ },
+ "evaluate/layers/php/index/parsed": {
+  "median_ns": 177.819,
+  "low_ns": 177.159,
+  "high_ns": 178.363,
+  "throughput": null
+ },
+ "evaluate/layers/php/index/str": {
+  "median_ns": 1365.33,
+  "low_ns": 1356.838,
+  "high_ns": 1376.282,
+  "throughput": null
+ },
+ "evaluate/layers/php/large_sum/node": {
+  "median_ns": 8346.197,
+  "low_ns": 7550.502,
+  "high_ns": 10442.025,
+  "throughput": null
+ },
+ "evaluate/layers/php/large_sum/nodes": {
+  "median_ns": 7230.561,
+  "low_ns": 6443.788,
+  "high_ns": 8312.386,
+  "throughput": null
+ },
+ "evaluate/layers/php/large_sum/parsed": {
+  "median_ns": 6339.167,
+  "low_ns": 6236.677,
+  "high_ns": 6504.869,
+  "throughput": null
+ },
+ "evaluate/layers/php/large_sum/str": {
+  "median_ns": 46337.403,
+  "low_ns": 46087.719,
+  "high_ns": 46731.181,
+  "throughput": null
+ },
+ "evaluate/layers/php/matches/node": {
+  "median_ns": 183.251,
+  "low_ns": 182.626,
+  "high_ns": 184.272,
+  "throughput": null
+ },
+ "evaluate/layers/php/matches/nodes": {
+  "median_ns": 184.235,
+  "low_ns": 184.005,
+  "high_ns": 184.833,
+  "throughput": null
+ },
+ "evaluate/layers/php/matches/parsed": {
+  "median_ns": 246.686,
+  "low_ns": 245.375,
+  "high_ns": 248.162,
+  "throughput": null
+ },
+ "evaluate/layers/php/matches/str": {
+  "median_ns": 2041.623,
+  "low_ns": 2035.407,
+  "high_ns": 2320.619,
+  "throughput": null
+ },
+ "evaluate/layers/php/min_max/node": {
+  "median_ns": 235.586,
+  "low_ns": 235.092,
+  "high_ns": 236.819,
+  "throughput": null
+ },
+ "evaluate/layers/php/min_max/nodes": {
+  "median_ns": 240.609,
+  "low_ns": 240.221,
+  "high_ns": 241.891,
+  "throughput": null
+ },
+ "evaluate/layers/php/min_max/parsed": {
+  "median_ns": 296.737,
+  "low_ns": 295.63,
+  "high_ns": 298.123,
+  "throughput": null
+ },
+ "evaluate/layers/php/min_max/str": {
+  "median_ns": 1884.751,
+  "low_ns": 1871.931,
+  "high_ns": 1894.869,
+  "throughput": null
+ },
+ "evaluate/layers/php/null_coalesce/node": {
+  "median_ns": 45.553,
+  "low_ns": 45.373,
+  "high_ns": 45.885,
+  "throughput": null
+ },
+ "evaluate/layers/php/null_coalesce/nodes": {
+  "median_ns": 46.652,
+  "low_ns": 46.362,
+  "high_ns": 46.956,
+  "throughput": null
+ },
+ "evaluate/layers/php/null_coalesce/parsed": {
+  "median_ns": 95.326,
+  "low_ns": 95.047,
+  "high_ns": 96.182,
+  "throughput": null
+ },
+ "evaluate/layers/php/null_coalesce/str": {
+  "median_ns": 1200.891,
+  "low_ns": 1195.902,
+  "high_ns": 1208.741,
+  "throughput": null
+ },
+ "evaluate/layers/php/range_in/node": {
+  "median_ns": 4413.338,
+  "low_ns": 4401.808,
+  "high_ns": 4451.42,
+  "throughput": null
+ },
+ "evaluate/layers/php/range_in/nodes": {
+  "median_ns": 4500.212,
+  "low_ns": 4467.71,
+  "high_ns": 4521.08,
+  "throughput": null
+ },
+ "evaluate/layers/php/range_in/parsed": {
+  "median_ns": 4572.803,
+  "low_ns": 4569.904,
+  "high_ns": 4576.393,
+  "throughput": null
+ },
+ "evaluate/layers/php/range_in/str": {
+  "median_ns": 5502.506,
+  "low_ns": 5493.157,
+  "high_ns": 5507.752,
+  "throughput": null
+ },
+ "evaluate/layers/php/rule_complex/node": {
+  "median_ns": 541.198,
+  "low_ns": 539.735,
+  "high_ns": 542.822,
+  "throughput": null
+ },
+ "evaluate/layers/php/rule_complex/nodes": {
+  "median_ns": 544.717,
+  "low_ns": 543.593,
+  "high_ns": 546.461,
+  "throughput": null
+ },
+ "evaluate/layers/php/rule_complex/parsed": {
+  "median_ns": 700.75,
+  "low_ns": 698.504,
+  "high_ns": 703.066,
+  "throughput": null
+ },
+ "evaluate/layers/php/rule_complex/str": {
+  "median_ns": 5025.351,
+  "low_ns": 5012.525,
+  "high_ns": 5047.614,
+  "throughput": null
+ },
+ "evaluate/layers/php/starts_with/node": {
+  "median_ns": 128.753,
+  "low_ns": 128.227,
+  "high_ns": 131.154,
+  "throughput": null
+ },
+ "evaluate/layers/php/starts_with/nodes": {
+  "median_ns": 126.423,
+  "low_ns": 125.208,
+  "high_ns": 127.441,
+  "throughput": null
+ },
+ "evaluate/layers/php/starts_with/parsed": {
+  "median_ns": 161.129,
+  "low_ns": 160.977,
+  "high_ns": 161.47,
+  "throughput": null
+ },
+ "evaluate/layers/php/starts_with/str": {
+  "median_ns": 1271.554,
+  "low_ns": 1267.423,
+  "high_ns": 1275.824,
+  "throughput": null
+ },
+ "evaluate/layers/php/ternary/node": {
+  "median_ns": 61.448,
+  "low_ns": 61.153,
+  "high_ns": 61.675,
+  "throughput": null
+ },
+ "evaluate/layers/php/ternary/nodes": {
+  "median_ns": 62.097,
+  "low_ns": 61.898,
+  "high_ns": 62.402,
+  "throughput": null
+ },
+ "evaluate/layers/php/ternary/parsed": {
+  "median_ns": 100.515,
+  "low_ns": 100.032,
+  "high_ns": 100.853,
+  "throughput": null
+ },
+ "evaluate/layers/php/ternary/str": {
+  "median_ns": 1664.493,
+  "low_ns": 1656.41,
+  "high_ns": 1673.124,
+  "throughput": null
+ },
+ "evaluate/layers/php/tiny_literal/node": {
+  "median_ns": 7.682,
+  "low_ns": 7.642,
+  "high_ns": 7.722,
+  "throughput": null
+ },
+ "evaluate/layers/php/tiny_literal/nodes": {
+  "median_ns": 10.451,
+  "low_ns": 10.423,
+  "high_ns": 10.483,
+  "throughput": null
+ },
+ "evaluate/layers/php/tiny_literal/parsed": {
+  "median_ns": 17.276,
+  "low_ns": 17.188,
+  "high_ns": 17.362,
+  "throughput": null
+ },
+ "evaluate/layers/php/tiny_literal/str": {
+  "median_ns": 590.303,
+  "low_ns": 588.358,
+  "high_ns": 596.884,
+  "throughput": null
+ },
+ "evaluate/layers/php/tiny_var/node": {
+  "median_ns": 19.427,
+  "low_ns": 19.286,
+  "high_ns": 19.557,
+  "throughput": null
+ },
+ "evaluate/layers/php/tiny_var/nodes": {
+  "median_ns": 21.711,
+  "low_ns": 21.687,
+  "high_ns": 21.805,
+  "throughput": null
+ },
+ "evaluate/layers/php/tiny_var/parsed": {
+  "median_ns": 63.125,
+  "low_ns": 61.852,
+  "high_ns": 64.128,
+  "throughput": null
+ },
+ "evaluate/layers/php/tiny_var/str": {
+  "median_ns": 735.572,
+  "low_ns": 732.387,
+  "high_ns": 738.906,
+  "throughput": null
+ },
+ "evaluate/limits/arith_mixed/default": {
+  "median_ns": 297.784,
+  "low_ns": 297.16,
+  "high_ns": 298.37,
+  "throughput": null
+ },
+ "evaluate/limits/arith_mixed/unlimited": {
+  "median_ns": 296.338,
+  "low_ns": 295.993,
+  "high_ns": 297.325,
+  "throughput": null
+ },
+ "evaluate/limits/arith_mixed/untrusted": {
+  "median_ns": 615.918,
+  "low_ns": 614.869,
+  "high_ns": 617.57,
+  "throughput": null
+ },
+ "evaluate/limits/array_literal/default": {
+  "median_ns": 549.39,
+  "low_ns": 547.861,
+  "high_ns": 552.625,
+  "throughput": null
+ },
+ "evaluate/limits/array_literal/unlimited": {
+  "median_ns": 543.653,
+  "low_ns": 542.907,
+  "high_ns": 544.977,
+  "throughput": null
+ },
+ "evaluate/limits/array_literal/untrusted": {
+  "median_ns": 788.531,
+  "low_ns": 783.823,
+  "high_ns": 792.641,
+  "throughput": null
+ },
+ "evaluate/limits/concat/default": {
+  "median_ns": 355.121,
+  "low_ns": 354.13,
+  "high_ns": 355.73,
+  "throughput": null
+ },
+ "evaluate/limits/concat/unlimited": {
+  "median_ns": 352.436,
+  "low_ns": 352.048,
+  "high_ns": 353.343,
+  "throughput": null
+ },
+ "evaluate/limits/concat/untrusted": {
+  "median_ns": 497.724,
+  "low_ns": 496.709,
+  "high_ns": 499.997,
+  "throughput": null
+ },
+ "evaluate/limits/large_sum/default": {
+  "median_ns": 5787.353,
+  "low_ns": 5783.445,
+  "high_ns": 5796.221,
+  "throughput": null
+ },
+ "evaluate/limits/rule_complex/default": {
+  "median_ns": 537.199,
+  "low_ns": 536.229,
+  "high_ns": 539.172,
+  "throughput": null
+ },
+ "evaluate/limits/rule_complex/unlimited": {
+  "median_ns": 541.023,
+  "low_ns": 537.677,
+  "high_ns": 542.881,
+  "throughput": null
+ },
+ "evaluate/limits/rule_complex/untrusted": {
+  "median_ns": 867.026,
+  "low_ns": 864.642,
+  "high_ns": 868.188,
+  "throughput": null
+ },
+ "evaluate/objects/array_property/js": {
+  "median_ns": 240.984,
+  "low_ns": 240.327,
+  "high_ns": 242.259,
+  "throughput": null
+ },
+ "evaluate/objects/array_property/php": {
+  "median_ns": 237.715,
+  "low_ns": 236.41,
+  "high_ns": 239.457,
+  "throughput": null
+ },
+ "evaluate/objects/method_0/js": {
+  "median_ns": 59.221,
+  "low_ns": 58.829,
+  "high_ns": 59.676,
+  "throughput": null
+ },
+ "evaluate/objects/method_0/php": {
+  "median_ns": 58.371,
+  "low_ns": 58.146,
+  "high_ns": 58.565,
+  "throughput": null
+ },
+ "evaluate/objects/method_1/js": {
+  "median_ns": 124.95,
+  "low_ns": 124.415,
+  "high_ns": 125.582,
+  "throughput": null
+ },
+ "evaluate/objects/method_1/php": {
+  "median_ns": 124.0,
+  "low_ns": 123.681,
+  "high_ns": 124.913,
+  "throughput": null
+ },
+ "evaluate/objects/method_3/js": {
+  "median_ns": 99.334,
+  "low_ns": 98.855,
+  "high_ns": 100.163,
+  "throughput": null
+ },
+ "evaluate/objects/method_3/php": {
+  "median_ns": 102.575,
+  "low_ns": 101.32,
+  "high_ns": 104.375,
+  "throughput": null
+ },
+ "evaluate/objects/method_then_concat/js": {
+  "median_ns": 293.142,
+  "low_ns": 292.075,
+  "high_ns": 296.277,
+  "throughput": null
+ },
+ "evaluate/objects/method_then_concat/php": {
+  "median_ns": 299.456,
+  "low_ns": 294.841,
+  "high_ns": 302.569,
+  "throughput": null
+ },
+ "evaluate/objects/null_safe/js": {
+  "median_ns": 85.275,
+  "low_ns": 84.828,
+  "high_ns": 85.778,
+  "throughput": null
+ },
+ "evaluate/objects/null_safe/php": {
+  "median_ns": 81.454,
+  "low_ns": 80.663,
+  "high_ns": 82.075,
+  "throughput": null
+ },
+ "evaluate/objects/property/js": {
+  "median_ns": 83.649,
+  "low_ns": 83.135,
+  "high_ns": 84.026,
+  "throughput": null
+ },
+ "evaluate/objects/property/php": {
+  "median_ns": 79.803,
+  "low_ns": 79.556,
+  "high_ns": 80.07,
+  "throughput": null
+ },
+ "evaluate/objects/property_arith/js": {
+  "median_ns": 155.566,
+  "low_ns": 121.474,
+  "high_ns": 190.932,
+  "throughput": null
+ },
+ "evaluate/objects/property_arith/php": {
+  "median_ns": 86.761,
+  "low_ns": 86.538,
+  "high_ns": 87.673,
+  "throughput": null
+ },
+ "evaluate/objects/property_chain/js": {
+  "median_ns": 139.193,
+  "low_ns": 138.748,
+  "high_ns": 140.586,
+  "throughput": null
+ },
+ "evaluate/objects/property_chain/php": {
+  "median_ns": 135.676,
+  "low_ns": 135.382,
+  "high_ns": 136.012,
+  "throughput": null
+ },
+ "evaluate/variable_clone/bare_big": {
+  "median_ns": 88026.427,
+  "low_ns": 87064.732,
+  "high_ns": 88696.657,
+  "throughput": null
+ },
+ "evaluate/variable_clone/count_big_x1": {
+  "median_ns": 100455.867,
+  "low_ns": 100045.802,
+  "high_ns": 101111.513,
+  "throughput": null
+ },
+ "evaluate/variable_clone/count_big_x5": {
+  "median_ns": 502300.65,
+  "low_ns": 499168.963,
+  "high_ns": 505250.0,
+  "throughput": null
+ },
+ "evaluate/variable_clone/count_small_x1": {
+  "median_ns": 225.314,
+  "low_ns": 223.7,
+  "high_ns": 226.235,
+  "throughput": null
+ },
+ "evaluate/variable_clone/count_small_x5": {
+  "median_ns": 1139.816,
+  "low_ns": 1134.615,
+  "high_ns": 1151.123,
+  "throughput": null
+ },
+ "evaluate/variable_clone/in_big": {
+  "median_ns": 115422.607,
+  "low_ns": 114656.778,
+  "high_ns": 116927.201,
+  "throughput": null
+ },
+ "evaluate/variable_clone/index_big_x1": {
+  "median_ns": 63.801,
+  "low_ns": 63.531,
+  "high_ns": 64.338,
+  "throughput": null
+ },
+ "evaluate/variable_clone/index_big_x5": {
+  "median_ns": 366.809,
+  "low_ns": 364.993,
+  "high_ns": 368.17,
+  "throughput": null
+ },
+ "evaluate/variable_clone/text_concat": {
+  "median_ns": 3952.435,
+  "low_ns": 3939.557,
+  "high_ns": 3974.652,
+  "throughput": null
+ },
+ "evaluate/variable_clone/text_contains": {
+  "median_ns": 17318.218,
+  "low_ns": 17249.947,
+  "high_ns": 17354.469,
+  "throughput": null
+ },
+ "evaluate/variable_clone/text_contains_x5": {
+  "median_ns": 46015.971,
+  "low_ns": 45816.738,
+  "high_ns": 46141.974,
+  "throughput": null
+ },
+ "lexer/dialects/large_sum/js": {
+  "median_ns": 42792.323,
+  "low_ns": 42625.721,
+  "high_ns": 43033.355,
+  "throughput": {
+   "Bytes": 1063
+  }
+ },
+ "lexer/dialects/large_sum/php": {
+  "median_ns": 42190.609,
+  "low_ns": 42083.603,
+  "high_ns": 42292.947,
+  "throughput": {
+   "Bytes": 1063
+  }
+ },
+ "lexer/dialects/rule_complex/js": {
+  "median_ns": 2551.442,
+  "low_ns": 2528.267,
+  "high_ns": 2564.152,
+  "throughput": {
+   "Bytes": 110
+  }
+ },
+ "lexer/dialects/rule_complex/php": {
+  "median_ns": 2663.124,
+  "low_ns": 2613.833,
+  "high_ns": 2741.382,
+  "throughput": {
+   "Bytes": 110
+  }
+ },
+ "lexer/php/arith_mixed": {
+  "median_ns": 2348.078,
+  "low_ns": 2339.395,
+  "high_ns": 2358.766,
+  "throughput": {
+   "Bytes": 42
+  }
+ },
+ "lexer/php/arith_small": {
+  "median_ns": 799.406,
+  "low_ns": 793.154,
+  "high_ns": 801.363,
+  "throughput": {
+   "Bytes": 13
+  }
+ },
+ "lexer/php/array_literal": {
+  "median_ns": 1591.126,
+  "low_ns": 1588.993,
+  "high_ns": 1597.37,
+  "throughput": {
+   "Bytes": 22
+  }
+ },
+ "lexer/php/cmp_logic": {
+  "median_ns": 933.848,
+  "low_ns": 933.356,
+  "high_ns": 936.146,
+  "throughput": {
+   "Bytes": 36
+  }
+ },
+ "lexer/php/concat": {
+  "median_ns": 873.733,
+  "low_ns": 858.409,
+  "high_ns": 876.956,
+  "throughput": {
+   "Bytes": 24
+  }
+ },
+ "lexer/php/contains": {
+  "median_ns": 322.41,
+  "low_ns": 321.542,
+  "high_ns": 325.593,
+  "throughput": {
+   "Bytes": 21
+  }
+ },
+ "lexer/php/deep_nested": {
+  "median_ns": 8328.963,
+  "low_ns": 8230.981,
+  "high_ns": 8672.7,
+  "throughput": {
+   "Bytes": 241
+  }
+ },
+ "lexer/php/hash_index": {
+  "median_ns": 985.363,
+  "low_ns": 983.071,
+  "high_ns": 990.54,
+  "throughput": {
+   "Bytes": 32
+  }
+ },
+ "lexer/php/hash_literal": {
+  "median_ns": 1883.286,
+  "low_ns": 1859.183,
+  "high_ns": 1890.206,
+  "throughput": {
+   "Bytes": 36
+  }
+ },
+ "lexer/php/in_array": {
+  "median_ns": 936.35,
+  "low_ns": 928.666,
+  "high_ns": 939.658,
+  "throughput": {
+   "Bytes": 36
+  }
+ },
+ "lexer/php/index": {
+  "median_ns": 721.027,
+  "low_ns": 720.345,
+  "high_ns": 722.224,
+  "throughput": {
+   "Bytes": 19
+  }
+ },
+ "lexer/php/large_sum": {
+  "median_ns": 42871.461,
+  "low_ns": 42534.597,
+  "high_ns": 43110.31,
+  "throughput": {
+   "Bytes": 1063
+  }
+ },
+ "lexer/php/matches": {
+  "median_ns": 419.609,
+  "low_ns": 416.919,
+  "high_ns": 422.404,
+  "throughput": {
+   "Bytes": 44
+  }
+ },
+ "lexer/php/min_max": {
+  "median_ns": 1664.603,
+  "low_ns": 1651.569,
+  "high_ns": 1756.465,
+  "throughput": {
+   "Bytes": 24
+  }
+ },
+ "lexer/php/null_coalesce": {
+  "median_ns": 391.837,
+  "low_ns": 387.937,
+  "high_ns": 397.462,
+  "throughput": {
+   "Bytes": 10
+  }
+ },
+ "lexer/php/range_in": {
+  "median_ns": 461.145,
+  "low_ns": 459.048,
+  "high_ns": 465.573,
+  "throughput": {
+   "Bytes": 11
+  }
+ },
+ "lexer/php/rule_complex": {
+  "median_ns": 2559.826,
+  "low_ns": 2549.712,
+  "high_ns": 2568.282,
+  "throughput": {
+   "Bytes": 110
+  }
+ },
+ "lexer/php/starts_with": {
+  "median_ns": 332.36,
+  "low_ns": 329.69,
+  "high_ns": 335.339,
+  "throughput": {
+   "Bytes": 23
+  }
+ },
+ "lexer/php/ternary": {
+  "median_ns": 793.166,
+  "low_ns": 791.266,
+  "high_ns": 797.029,
+  "throughput": {
+   "Bytes": 29
+  }
+ },
+ "lexer/php/tiny_literal": {
+  "median_ns": 62.06,
+  "low_ns": 62.011,
+  "high_ns": 62.154,
+  "throughput": {
+   "Bytes": 1
+  }
+ },
+ "lexer/php/tiny_var": {
+  "median_ns": 109.77,
+  "low_ns": 109.626,
+  "high_ns": 110.081,
+  "throughput": {
+   "Bytes": 1
+  }
+ },
+ "lexer/scaling/114685B": {
+  "median_ns": 6018184.083,
+  "low_ns": 6000139.0,
+  "high_ns": 6030680.5,
+  "throughput": {
+   "Bytes": 114685
+  }
+ },
+ "lexer/scaling/14333B": {
+  "median_ns": 741203.086,
+  "low_ns": 739255.753,
+  "high_ns": 744503.125,
+  "throughput": {
+   "Bytes": 14333
+  }
+ },
+ "lexer/scaling/53B": {
+  "median_ns": 2966.459,
+  "low_ns": 2958.308,
+  "high_ns": 2982.839,
+  "throughput": {
+   "Bytes": 53
+  }
+ },
+ "lexer/scaling/893B": {
+  "median_ns": 45695.655,
+  "low_ns": 45535.013,
+  "high_ns": 45815.218,
+  "throughput": {
+   "Bytes": 893
+  }
+ },
+ "parser/cached/arith_mixed/js": {
+  "median_ns": 2697.492,
+  "low_ns": 2684.185,
+  "high_ns": 2714.642,
+  "throughput": null
+ },
+ "parser/cached/arith_mixed/php": {
+  "median_ns": 2611.827,
+  "low_ns": 2605.883,
+  "high_ns": 2624.288,
+  "throughput": null
+ },
+ "parser/cached/arith_small/js": {
+  "median_ns": 1285.12,
+  "low_ns": 1276.728,
+  "high_ns": 1290.098,
+  "throughput": null
+ },
+ "parser/cached/arith_small/php": {
+  "median_ns": 1275.072,
+  "low_ns": 1271.622,
+  "high_ns": 1276.671,
+  "throughput": null
+ },
+ "parser/cached/array_literal/js": {
+  "median_ns": 1771.499,
+  "low_ns": 1764.969,
+  "high_ns": 1784.843,
+  "throughput": null
+ },
+ "parser/cached/array_literal/php": {
+  "median_ns": 1690.647,
+  "low_ns": 1685.763,
+  "high_ns": 1697.695,
+  "throughput": null
+ },
+ "parser/cached/cmp_logic/js": {
+  "median_ns": 1869.621,
+  "low_ns": 1863.976,
+  "high_ns": 1882.047,
+  "throughput": null
+ },
+ "parser/cached/cmp_logic/php": {
+  "median_ns": 1883.727,
+  "low_ns": 1875.317,
+  "high_ns": 1893.955,
+  "throughput": null
+ },
+ "parser/cached/concat/js": {
+  "median_ns": 1585.988,
+  "low_ns": 1577.557,
+  "high_ns": 1598.401,
+  "throughput": null
+ },
+ "parser/cached/concat/php": {
+  "median_ns": 1559.437,
+  "low_ns": 1554.738,
+  "high_ns": 1566.008,
+  "throughput": null
+ },
+ "parser/cached/contains/js": {
+  "median_ns": 1017.626,
+  "low_ns": 1015.036,
+  "high_ns": 1020.205,
+  "throughput": null
+ },
+ "parser/cached/contains/php": {
+  "median_ns": 1016.619,
+  "low_ns": 1006.182,
+  "high_ns": 1023.211,
+  "throughput": null
+ },
+ "parser/cached/deep_nested/js": {
+  "median_ns": 12029.469,
+  "low_ns": 11939.199,
+  "high_ns": 12092.097,
+  "throughput": null
+ },
+ "parser/cached/deep_nested/php": {
+  "median_ns": 11821.723,
+  "low_ns": 11764.792,
+  "high_ns": 11954.933,
+  "throughput": null
+ },
+ "parser/cached/hash_index/js": {
+  "median_ns": 1780.929,
+  "low_ns": 1769.75,
+  "high_ns": 1797.474,
+  "throughput": null
+ },
+ "parser/cached/hash_index/php": {
+  "median_ns": 1715.938,
+  "low_ns": 1706.352,
+  "high_ns": 1728.972,
+  "throughput": null
+ },
+ "parser/cached/hash_literal/js": {
+  "median_ns": 2027.258,
+  "low_ns": 2015.319,
+  "high_ns": 2046.542,
+  "throughput": null
+ },
+ "parser/cached/hash_literal/php": {
+  "median_ns": 1984.15,
+  "low_ns": 1979.764,
+  "high_ns": 1994.609,
+  "throughput": null
+ },
+ "parser/cached/in_array/js": {
+  "median_ns": 1567.931,
+  "low_ns": 1560.376,
+  "high_ns": 1576.006,
+  "throughput": null
+ },
+ "parser/cached/in_array/php": {
+  "median_ns": 1590.455,
+  "low_ns": 1580.884,
+  "high_ns": 1601.243,
+  "throughput": null
+ },
+ "parser/cached/index/js": {
+  "median_ns": 1171.035,
+  "low_ns": 1166.962,
+  "high_ns": 1174.679,
+  "throughput": null
+ },
+ "parser/cached/index/php": {
+  "median_ns": 1179.853,
+  "low_ns": 1173.654,
+  "high_ns": 1187.471,
+  "throughput": null
+ },
+ "parser/cached/large_sum/js": {
+  "median_ns": 39410.851,
+  "low_ns": 39299.49,
+  "high_ns": 39577.111,
+  "throughput": null
+ },
+ "parser/cached/large_sum/php": {
+  "median_ns": 39155.132,
+  "low_ns": 38918.416,
+  "high_ns": 39464.228,
+  "throughput": null
+ },
+ "parser/cached/matches/js": {
+  "median_ns": 1734.504,
+  "low_ns": 1730.007,
+  "high_ns": 1737.194,
+  "throughput": null
+ },
+ "parser/cached/matches/php": {
+  "median_ns": 1726.516,
+  "low_ns": 1718.158,
+  "high_ns": 1732.703,
+  "throughput": null
+ },
+ "parser/cached/min_max/js": {
+  "median_ns": 1550.574,
+  "low_ns": 1544.299,
+  "high_ns": 1555.637,
+  "throughput": null
+ },
+ "parser/cached/min_max/php": {
+  "median_ns": 1556.534,
+  "low_ns": 1541.089,
+  "high_ns": 1568.838,
+  "throughput": null
+ },
+ "parser/cached/null_coalesce/js": {
+  "median_ns": 1294.299,
+  "low_ns": 1184.89,
+  "high_ns": 1407.789,
+  "throughput": null
+ },
+ "parser/cached/null_coalesce/php": {
+  "median_ns": 1072.749,
+  "low_ns": 1061.821,
+  "high_ns": 1080.415,
+  "throughput": null
+ },
+ "parser/cached/range_in/js": {
+  "median_ns": 810.995,
+  "low_ns": 807.89,
+  "high_ns": 815.798,
+  "throughput": null
+ },
+ "parser/cached/range_in/php": {
+  "median_ns": 846.908,
+  "low_ns": 841.772,
+  "high_ns": 881.722,
+  "throughput": null
+ },
+ "parser/cached/rule_complex/js": {
+  "median_ns": 4247.234,
+  "low_ns": 4227.522,
+  "high_ns": 4273.596,
+  "throughput": null
+ },
+ "parser/cached/rule_complex/php": {
+  "median_ns": 4281.86,
+  "low_ns": 4258.1,
+  "high_ns": 4312.324,
+  "throughput": null
+ },
+ "parser/cached/starts_with/js": {
+  "median_ns": 1075.83,
+  "low_ns": 1073.276,
+  "high_ns": 1079.743,
+  "throughput": null
+ },
+ "parser/cached/starts_with/php": {
+  "median_ns": 1092.407,
+  "low_ns": 1090.937,
+  "high_ns": 1101.22,
+  "throughput": null
+ },
+ "parser/cached/ternary/js": {
+  "median_ns": 1511.897,
+  "low_ns": 1506.25,
+  "high_ns": 1518.905,
+  "throughput": null
+ },
+ "parser/cached/ternary/php": {
+  "median_ns": 1511.198,
+  "low_ns": 1499.681,
+  "high_ns": 1519.303,
+  "throughput": null
+ },
+ "parser/cached/tiny_literal/js": {
+  "median_ns": 548.766,
+  "low_ns": 547.166,
+  "high_ns": 550.59,
+  "throughput": null
+ },
+ "parser/cached/tiny_literal/php": {
+  "median_ns": 556.909,
+  "low_ns": 554.69,
+  "high_ns": 559.122,
+  "throughput": null
+ },
+ "parser/cached/tiny_var/js": {
+  "median_ns": 662.268,
+  "low_ns": 654.35,
+  "high_ns": 668.165,
+  "throughput": null
+ },
+ "parser/cached/tiny_var/php": {
+  "median_ns": 657.019,
+  "low_ns": 653.904,
+  "high_ns": 661.203,
+  "throughput": null
+ },
+ "parser/cached_by_cache_size/1024_entries": {
+  "median_ns": 2504.758,
+  "low_ns": 2493.112,
+  "high_ns": 2539.225,
+  "throughput": null
+ },
+ "parser/cached_by_cache_size/1_entries": {
+  "median_ns": 824.231,
+  "low_ns": 821.259,
+  "high_ns": 827.338,
+  "throughput": null
+ },
+ "parser/cached_by_cache_size/64_entries": {
+  "median_ns": 991.155,
+  "low_ns": 987.958,
+  "high_ns": 995.758,
+  "throughput": null
+ },
+ "parser/cached_by_variable_count/102_variables": {
+  "median_ns": 14706.928,
+  "low_ns": 14517.644,
+  "high_ns": 15165.749,
+  "throughput": null
+ },
+ "parser/cached_by_variable_count/22_variables": {
+  "median_ns": 4095.865,
+  "low_ns": 4066.117,
+  "high_ns": 4117.097,
+  "throughput": null
+ },
+ "parser/cached_by_variable_count/2_variables": {
+  "median_ns": 1249.427,
+  "low_ns": 1240.319,
+  "high_ns": 1256.905,
+  "throughput": null
+ },
+ "parser/cached_by_variable_count/7_variables": {
+  "median_ns": 1986.399,
+  "low_ns": 1978.892,
+  "high_ns": 1996.314,
+  "throughput": null
+ },
+ "parser/cold/arith_mixed": {
+  "median_ns": 8567.107,
+  "low_ns": 8534.35,
+  "high_ns": 8589.693,
+  "throughput": {
+   "Bytes": 42
+  }
+ },
+ "parser/cold/arith_small": {
+  "median_ns": 4417.445,
+  "low_ns": 4403.35,
+  "high_ns": 4465.44,
+  "throughput": {
+   "Bytes": 13
+  }
+ },
+ "parser/cold/array_literal": {
+  "median_ns": 6238.336,
+  "low_ns": 6173.741,
+  "high_ns": 6310.826,
+  "throughput": {
+   "Bytes": 22
+  }
+ },
+ "parser/cold/cmp_logic": {
+  "median_ns": 5539.947,
+  "low_ns": 5487.759,
+  "high_ns": 5607.129,
+  "throughput": {
+   "Bytes": 36
+  }
+ },
+ "parser/cold/concat": {
+  "median_ns": 5016.732,
+  "low_ns": 4968.952,
+  "high_ns": 5060.119,
+  "throughput": {
+   "Bytes": 24
+  }
+ },
+ "parser/cold/contains": {
+  "median_ns": 4261.902,
+  "low_ns": 3860.465,
+  "high_ns": 4846.188,
+  "throughput": {
+   "Bytes": 21
+  }
+ },
+ "parser/cold/deep_nested": {
+  "median_ns": 29262.681,
+  "low_ns": 29213.998,
+  "high_ns": 29514.799,
+  "throughput": {
+   "Bytes": 241
+  }
+ },
+ "parser/cold/hash_index": {
+  "median_ns": 5378.377,
+  "low_ns": 5242.833,
+  "high_ns": 5485.365,
+  "throughput": {
+   "Bytes": 32
+  }
+ },
+ "parser/cold/hash_literal": {
+  "median_ns": 6586.165,
+  "low_ns": 6518.89,
+  "high_ns": 6867.949,
+  "throughput": {
+   "Bytes": 36
+  }
+ },
+ "parser/cold/in_array": {
+  "median_ns": 5233.627,
+  "low_ns": 5143.578,
+  "high_ns": 5268.789,
+  "throughput": {
+   "Bytes": 36
+  }
+ },
+ "parser/cold/index": {
+  "median_ns": 4384.934,
+  "low_ns": 4337.44,
+  "high_ns": 4443.188,
+  "throughput": {
+   "Bytes": 19
+  }
+ },
+ "parser/cold/large_sum": {
+  "median_ns": 115313.819,
+  "low_ns": 114637.265,
+  "high_ns": 116070.357,
+  "throughput": {
+   "Bytes": 1063
+  }
+ },
+ "parser/cold/matches": {
+  "median_ns": 4409.847,
+  "low_ns": 4348.867,
+  "high_ns": 4493.5,
+  "throughput": {
+   "Bytes": 44
+  }
+ },
+ "parser/cold/min_max": {
+  "median_ns": 5910.793,
+  "low_ns": 5867.981,
+  "high_ns": 5970.346,
+  "throughput": {
+   "Bytes": 24
+  }
+ },
+ "parser/cold/null_coalesce": {
+  "median_ns": 3682.112,
+  "low_ns": 3648.131,
+  "high_ns": 3711.552,
+  "throughput": {
+   "Bytes": 10
+  }
+ },
+ "parser/cold/range_in": {
+  "median_ns": 3538.422,
+  "low_ns": 3474.099,
+  "high_ns": 3601.004,
+  "throughput": {
+   "Bytes": 11
+  }
+ },
+ "parser/cold/rule_complex": {
+  "median_ns": 11467.207,
+  "low_ns": 11198.821,
+  "high_ns": 11596.553,
+  "throughput": {
+   "Bytes": 110
+  }
+ },
+ "parser/cold/starts_with": {
+  "median_ns": 3618.576,
+  "low_ns": 3570.385,
+  "high_ns": 3665.192,
+  "throughput": {
+   "Bytes": 23
+  }
+ },
+ "parser/cold/ternary": {
+  "median_ns": 4995.614,
+  "low_ns": 4818.08,
+  "high_ns": 5378.347,
+  "throughput": {
+   "Bytes": 29
+  }
+ },
+ "parser/cold/tiny_literal": {
+  "median_ns": 2521.08,
+  "low_ns": 2488.58,
+  "high_ns": 2532.463,
+  "throughput": {
+   "Bytes": 1
+  }
+ },
+ "parser/cold/tiny_var": {
+  "median_ns": 2773.102,
+  "low_ns": 2744.036,
+  "high_ns": 2782.971,
+  "throughput": {
+   "Bytes": 1
+  }
+ },
+ "parser/key_breakdown/arith_small/1_names_vec": {
+  "median_ns": 48.257,
+  "low_ns": 48.033,
+  "high_ns": 48.476,
+  "throughput": null
+ },
+ "parser/key_breakdown/arith_small/2_clone_sort": {
+  "median_ns": 52.82,
+  "low_ns": 52.452,
+  "high_ns": 52.977,
+  "throughput": null
+ },
+ "parser/key_breakdown/arith_small/3_format_key": {
+  "median_ns": 220.153,
+  "low_ns": 219.422,
+  "high_ns": 222.126,
+  "throughput": null
+ },
+ "parser/key_breakdown/arith_small/4_rawurlencode": {
+  "median_ns": 881.406,
+  "low_ns": 878.604,
+  "high_ns": 887.535,
+  "throughput": null
+ },
+ "parser/key_breakdown/arith_small/5_cache_get": {
+  "median_ns": 31.092,
+  "low_ns": 30.967,
+  "high_ns": 31.293,
+  "throughput": null
+ },
+ "parser/key_breakdown/large_sum/1_names_vec": {
+  "median_ns": 85.329,
+  "low_ns": 84.954,
+  "high_ns": 85.755,
+  "throughput": null
+ },
+ "parser/key_breakdown/large_sum/2_clone_sort": {
+  "median_ns": 99.702,
+  "low_ns": 99.158,
+  "high_ns": 100.241,
+  "throughput": null
+ },
+ "parser/key_breakdown/large_sum/3_format_key": {
+  "median_ns": 380.236,
+  "low_ns": 378.144,
+  "high_ns": 382.027,
+  "throughput": null
+ },
+ "parser/key_breakdown/large_sum/4_rawurlencode": {
+  "median_ns": 37920.662,
+  "low_ns": 37490.07,
+  "high_ns": 38053.019,
+  "throughput": null
+ },
+ "parser/key_breakdown/large_sum/5_cache_get": {
+  "median_ns": 824.004,
+  "low_ns": 816.934,
+  "high_ns": 828.864,
+  "throughput": null
+ },
+ "parser/key_breakdown/rule_complex/1_names_vec": {
+  "median_ns": 140.255,
+  "low_ns": 139.15,
+  "high_ns": 143.814,
+  "throughput": null
+ },
+ "parser/key_breakdown/rule_complex/2_clone_sort": {
+  "median_ns": 178.167,
+  "low_ns": 177.395,
+  "high_ns": 178.857,
+  "throughput": null
+ },
+ "parser/key_breakdown/rule_complex/3_format_key": {
+  "median_ns": 358.539,
+  "low_ns": 356.959,
+  "high_ns": 360.312,
+  "throughput": null
+ },
+ "parser/key_breakdown/rule_complex/4_rawurlencode": {
+  "median_ns": 3578.946,
+  "low_ns": 3563.227,
+  "high_ns": 3593.315,
+  "throughput": null
+ },
+ "parser/key_breakdown/rule_complex/5_cache_get": {
+  "median_ns": 135.423,
+  "low_ns": 135.176,
+  "high_ns": 136.347,
+  "throughput": null
+ },
+ "parser/lex_parse/arith_mixed": {
+  "median_ns": 4176.46,
+  "low_ns": 4151.731,
+  "high_ns": 4193.904,
+  "throughput": {
+   "Bytes": 42
+  }
+ },
+ "parser/lex_parse/arith_small": {
+  "median_ns": 1408.049,
+  "low_ns": 1404.276,
+  "high_ns": 1416.195,
+  "throughput": {
+   "Bytes": 13
+  }
+ },
+ "parser/lex_parse/array_literal": {
+  "median_ns": 2835.828,
+  "low_ns": 2808.283,
+  "high_ns": 2849.578,
+  "throughput": {
+   "Bytes": 22
+  }
+ },
+ "parser/lex_parse/cmp_logic": {
+  "median_ns": 1860.124,
+  "low_ns": 1849.412,
+  "high_ns": 1873.415,
+  "throughput": {
+   "Bytes": 36
+  }
+ },
+ "parser/lex_parse/concat": {
+  "median_ns": 1630.603,
+  "low_ns": 1624.696,
+  "high_ns": 1637.65,
+  "throughput": {
+   "Bytes": 24
+  }
+ },
+ "parser/lex_parse/contains": {
+  "median_ns": 673.912,
+  "low_ns": 671.399,
+  "high_ns": 675.1,
+  "throughput": {
+   "Bytes": 21
+  }
+ },
+ "parser/lex_parse/deep_nested": {
+  "median_ns": 16031.921,
+  "low_ns": 15949.977,
+  "high_ns": 16133.723,
+  "throughput": {
+   "Bytes": 241
+  }
+ },
+ "parser/lex_parse/hash_index": {
+  "median_ns": 1791.572,
+  "low_ns": 1787.243,
+  "high_ns": 1793.834,
+  "throughput": {
+   "Bytes": 32
+  }
+ },
+ "parser/lex_parse/hash_literal": {
+  "median_ns": 2957.198,
+  "low_ns": 2942.553,
+  "high_ns": 3038.398,
+  "throughput": {
+   "Bytes": 36
+  }
+ },
+ "parser/lex_parse/in_array": {
+  "median_ns": 1719.672,
+  "low_ns": 1700.138,
+  "high_ns": 1727.942,
+  "throughput": {
+   "Bytes": 36
+  }
+ },
+ "parser/lex_parse/index": {
+  "median_ns": 1311.497,
+  "low_ns": 1301.109,
+  "high_ns": 1313.449,
+  "throughput": {
+   "Bytes": 19
+  }
+ },
+ "parser/lex_parse/large_sum": {
+  "median_ns": 80413.482,
+  "low_ns": 79815.585,
+  "high_ns": 80966.667,
+  "throughput": {
+   "Bytes": 1063
+  }
+ },
+ "parser/lex_parse/matches": {
+  "median_ns": 765.052,
+  "low_ns": 761.327,
+  "high_ns": 771.061,
+  "throughput": {
+   "Bytes": 44
+  }
+ },
+ "parser/lex_parse/min_max": {
+  "median_ns": 2761.908,
+  "low_ns": 2754.077,
+  "high_ns": 2769.295,
+  "throughput": {
+   "Bytes": 24
+  }
+ },
+ "parser/lex_parse/null_coalesce": {
+  "median_ns": 794.758,
+  "low_ns": 789.321,
+  "high_ns": 796.816,
+  "throughput": {
+   "Bytes": 10
+  }
+ },
+ "parser/lex_parse/range_in": {
+  "median_ns": 829.244,
+  "low_ns": 824.125,
+  "high_ns": 832.41,
+  "throughput": {
+   "Bytes": 11
+  }
+ },
+ "parser/lex_parse/rule_complex": {
+  "median_ns": 5192.066,
+  "low_ns": 5165.575,
+  "high_ns": 5221.669,
+  "throughput": {
+   "Bytes": 110
+  }
+ },
+ "parser/lex_parse/starts_with": {
+  "median_ns": 670.507,
+  "low_ns": 664.99,
+  "high_ns": 677.909,
+  "throughput": {
+   "Bytes": 23
+  }
+ },
+ "parser/lex_parse/ternary": {
+  "median_ns": 1353.681,
+  "low_ns": 1348.675,
+  "high_ns": 1367.426,
+  "throughput": {
+   "Bytes": 29
+  }
+ },
+ "parser/lex_parse/tiny_literal": {
+  "median_ns": 100.224,
+  "low_ns": 99.053,
+  "high_ns": 101.146,
+  "throughput": {
+   "Bytes": 1
+  }
+ },
+ "parser/lex_parse/tiny_var": {
+  "median_ns": 282.757,
+  "low_ns": 282.337,
+  "high_ns": 283.832,
+  "throughput": {
+   "Bytes": 1
+  }
+ },
+ "parser/parse_tokens/arith_mixed": {
+  "median_ns": 1896.567,
+  "low_ns": 1889.611,
+  "high_ns": 2483.398,
+  "throughput": {
+   "Bytes": 42
+  }
+ },
+ "parser/parse_tokens/arith_small": {
+  "median_ns": 614.867,
+  "low_ns": 612.937,
+  "high_ns": 617.539,
+  "throughput": {
+   "Bytes": 13
+  }
+ },
+ "parser/parse_tokens/array_literal": {
+  "median_ns": 1306.661,
+  "low_ns": 1293.111,
+  "high_ns": 1335.778,
+  "throughput": {
+   "Bytes": 22
+  }
+ },
+ "parser/parse_tokens/cmp_logic": {
+  "median_ns": 869.143,
+  "low_ns": 862.273,
+  "high_ns": 873.749,
+  "throughput": {
+   "Bytes": 36
+  }
+ },
+ "parser/parse_tokens/concat": {
+  "median_ns": 700.374,
+  "low_ns": 696.175,
+  "high_ns": 706.444,
+  "throughput": {
+   "Bytes": 24
+  }
+ },
+ "parser/parse_tokens/contains": {
+  "median_ns": 348.821,
+  "low_ns": 347.804,
+  "high_ns": 349.957,
+  "throughput": {
+   "Bytes": 21
+  }
+ },
+ "parser/parse_tokens/deep_nested": {
+  "median_ns": 7753.899,
+  "low_ns": 7681.155,
+  "high_ns": 7814.289,
+  "throughput": {
+   "Bytes": 241
+  }
+ },
+ "parser/parse_tokens/hash_index": {
+  "median_ns": 807.96,
+  "low_ns": 803.111,
+  "high_ns": 818.595,
+  "throughput": {
+   "Bytes": 32
+  }
+ },
+ "parser/parse_tokens/hash_literal": {
+  "median_ns": 1104.397,
+  "low_ns": 1092.925,
+  "high_ns": 1112.952,
+  "throughput": {
+   "Bytes": 36
+  }
+ },
+ "parser/parse_tokens/in_array": {
+  "median_ns": 780.42,
+  "low_ns": 775.932,
+  "high_ns": 788.335,
+  "throughput": {
+   "Bytes": 36
+  }
+ },
+ "parser/parse_tokens/index": {
+  "median_ns": 564.657,
+  "low_ns": 562.471,
+  "high_ns": 567.363,
+  "throughput": {
+   "Bytes": 19
+  }
+ },
+ "parser/parse_tokens/large_sum": {
+  "median_ns": 34839.763,
+  "low_ns": 34743.708,
+  "high_ns": 35071.817,
+  "throughput": {
+   "Bytes": 1063
+  }
+ },
+ "parser/parse_tokens/matches": {
+  "median_ns": 369.698,
+  "low_ns": 367.347,
+  "high_ns": 371.9,
+  "throughput": {
+   "Bytes": 44
+  }
+ },
+ "parser/parse_tokens/min_max": {
+  "median_ns": 1176.373,
+  "low_ns": 1173.005,
+  "high_ns": 1183.973,
+  "throughput": {
+   "Bytes": 24
+  }
+ },
+ "parser/parse_tokens/null_coalesce": {
+  "median_ns": 400.086,
+  "low_ns": 397.467,
+  "high_ns": 402.08,
+  "throughput": {
+   "Bytes": 10
+  }
+ },
+ "parser/parse_tokens/range_in": {
+  "median_ns": 351.987,
+  "low_ns": 350.343,
+  "high_ns": 354.63,
+  "throughput": {
+   "Bytes": 11
+  }
+ },
+ "parser/parse_tokens/rule_complex": {
+  "median_ns": 2507.479,
+  "low_ns": 2494.644,
+  "high_ns": 2519.573,
+  "throughput": {
+   "Bytes": 110
+  }
+ },
+ "parser/parse_tokens/starts_with": {
+  "median_ns": 352.201,
+  "low_ns": 350.217,
+  "high_ns": 353.604,
+  "throughput": {
+   "Bytes": 23
+  }
+ },
+ "parser/parse_tokens/ternary": {
+  "median_ns": 552.892,
+  "low_ns": 550.794,
+  "high_ns": 555.693,
+  "throughput": {
+   "Bytes": 29
+  }
+ },
+ "parser/parse_tokens/tiny_literal": {
+  "median_ns": 58.209,
+  "low_ns": 57.725,
+  "high_ns": 58.527,
+  "throughput": {
+   "Bytes": 1
+  }
+ },
+ "parser/parse_tokens/tiny_var": {
+  "median_ns": 196.64,
+  "low_ns": 195.607,
+  "high_ns": 197.45,
+  "throughput": {
+   "Bytes": 1
+  }
+ },
+ "parser/runtime_init/ExpressionLanguage::with_dialect/js": {
+  "median_ns": 1942.836,
+  "low_ns": 1937.827,
+  "high_ns": 1955.725,
+  "throughput": null
+ },
+ "parser/runtime_init/ExpressionLanguage::with_dialect/php": {
+  "median_ns": 1058.165,
+  "low_ns": 1053.456,
+  "high_ns": 1063.49,
+  "throughput": null
+ },
+ "parser/runtime_init/Parser::new": {
+  "median_ns": 117.089,
+  "low_ns": 116.822,
+  "high_ns": 117.462,
+  "throughput": null
+ }
+}

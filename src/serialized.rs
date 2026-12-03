@@ -10,9 +10,9 @@
 //! ```
 //!
 //! With the feature enabled, [`Node`] (and everything it contains: constants,
-//! arrays, [`Value`]s...) implements `Serialize`/`Deserialize`, and
+//! arrays, [`Value`](crate::Value)s...) implements `Serialize`/`Deserialize`, and
 //! [`ParsedExpression::serialize`] returns the string to hand to
-//! [`SerializedParsedExpression::new`]. Objects ([`Value::Object`]) cannot be
+//! [`SerializedParsedExpression::new`]. Objects ([`Value::Object`](crate::Value::Object)) cannot be
 //! serialized, like PHP closures: serializing a tree holding one is an error.
 //!
 //! Like in PHP, the serialized form MUST come from a trusted source.
@@ -22,6 +22,7 @@
 
 use crate::error::{Error, Result};
 use crate::expression::{ExpressionSource, ParsedExpression};
+use crate::limits::{exceeded, tree_stats, ExecutionLimits, LimitKind};
 use crate::node::Node;
 use std::fmt;
 use std::sync::{Arc, OnceLock};
@@ -37,6 +38,9 @@ use std::sync::{Arc, OnceLock};
 pub struct SerializedParsedExpression {
     expression: Arc<str>,
     nodes: String,
+    max_size: Option<usize>,
+    max_nodes: Option<usize>,
+    max_depth: Option<usize>,
     parsed: OnceLock<Option<ParsedExpression>>,
 }
 
@@ -47,8 +51,39 @@ impl SerializedParsedExpression {
         SerializedParsedExpression {
             expression: Arc::from(expression.as_ref()),
             nodes: nodes.into(),
+            max_size: None,
+            max_nodes: None,
+            max_depth: None,
             parsed: OnceLock::new(),
         }
+    }
+
+    /// Bounds what unserializing may cost: `max_deserialized_size` (bytes of
+    /// the serialized form, checked before anything is decoded),
+    /// `max_deserialized_nodes` and `max_ast_depth` (checked on the
+    /// unserialized tree) of the limits. A payload over a limit makes
+    /// [`get_nodes`](Self::get_nodes) fail with [`Error::Limit`].
+    ///
+    /// Without the limits the whole payload is decoded, however large.
+    ///
+    /// ```
+    /// use expression_language::{Error, ExecutionLimits, LimitKind, SerializedParsedExpression};
+    ///
+    /// let payload = SerializedParsedExpression::new("1", "x".repeat(100))
+    ///     .with_limits(&ExecutionLimits::default().with_max_deserialized_size(10));
+    /// match payload.get_nodes().unwrap_err() {
+    ///     Error::Limit(e) => assert_eq!(e.limit, LimitKind::MaxDeserializedSize),
+    ///     other => panic!("{other:?}"),
+    /// }
+    /// ```
+    #[must_use]
+    pub fn with_limits(mut self, limits: &ExecutionLimits) -> Self {
+        self.max_size = limits.max_deserialized_size;
+        self.max_nodes = limits.max_deserialized_nodes;
+        self.max_depth = limits.max_ast_depth;
+        // the limits may change what a previous call decided
+        self.parsed = OnceLock::new();
+        self
     }
 
     /// The expression text.
@@ -64,7 +99,30 @@ impl SerializedParsedExpression {
     /// Unserializes the nodes. Fails when the payload is not a serialized node
     /// tree (the TypeScript port returns `false`).
     pub fn get_nodes(&self) -> Result<Node> {
-        unserialize_nodes(&self.nodes)
+        if let Some(max) = self.max_size {
+            if self.nodes.len() > max {
+                return Err(exceeded(
+                    LimitKind::MaxDeserializedSize,
+                    max,
+                    self.nodes.len(),
+                ));
+            }
+        }
+        let nodes = unserialize_nodes(&self.nodes)?;
+        if self.max_nodes.is_some() || self.max_depth.is_some() {
+            let (count, depth) = tree_stats(&nodes);
+            if let Some(max) = self.max_nodes {
+                if count > max {
+                    return Err(exceeded(LimitKind::MaxDeserializedNodes, max, count));
+                }
+            }
+            if let Some(max) = self.max_depth {
+                if depth > max {
+                    return Err(exceeded(LimitKind::MaxAstDepth, max, depth));
+                }
+            }
+        }
+        Ok(nodes)
     }
 
     /// The expression and its unserialized nodes as a [`ParsedExpression`].

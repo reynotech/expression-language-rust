@@ -5,6 +5,13 @@
 //! * JS number `42` is `Value::Int(42)`, `[1, 2, 3]` is `Value::list`, the JS
 //!   object `{ key: 'value' }` is `Value::hash`.
 //! * TS `repr(value, isIdentifier)` has no second parameter in Rust.
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 #![allow(non_snake_case)]
 
 use expression_language::{Compiler, Dialect, ExpressionFunction, Functions, Value};

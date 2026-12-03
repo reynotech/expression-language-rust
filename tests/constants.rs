@@ -15,6 +15,13 @@
 //! Rust cannot `eval()` compiled PHP, so the "compiled" ways of the PHP tests
 //! assert the generated source, and run the `getConstant()` / `getEnumCase()`
 //! helpers the generated code calls.
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 
 use expression_language::constant::{ConstClass, ConstantFunctionProvider, Constants, EnumCase};
 use expression_language::*;

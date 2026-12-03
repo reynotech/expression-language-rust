@@ -4,15 +4,121 @@
 //! Only the features the `regex` crate supports are available (no
 //! lookaround or backreferences).
 
+use crate::limits::{exceeded, ExecutionLimits, LimitKind, DEFAULT_MAX_REGEX_CACHE_ENTRIES};
+use crate::Error;
 use regex::{Regex, RegexBuilder};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-const CACHE_LIMIT: usize = 4096;
+/// The `size_limit` of the `regex` crate when none is configured.
+pub(crate) const DEFAULT_SIZE_LIMIT: usize = 10 * (1 << 20);
+/// The `dfa_size_limit` of the `regex` crate when none is configured.
+pub(crate) const DEFAULT_DFA_SIZE_LIMIT: usize = 2 * (1 << 20);
 
-fn cache() -> &'static Mutex<HashMap<String, Regex>> {
-    static CACHE: OnceLock<Mutex<HashMap<String, Regex>>> = OnceLock::new();
+/// The regular expression limits of an evaluation.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RegexLimits {
+    pub max_pattern_length: Option<usize>,
+    pub compiled_size: Option<usize>,
+    pub dfa_size: Option<usize>,
+    pub cache_entries: usize,
+}
+
+impl RegexLimits {
+    pub(crate) const DEFAULT: RegexLimits = RegexLimits {
+        max_pattern_length: None,
+        compiled_size: None,
+        dfa_size: None,
+        cache_entries: DEFAULT_MAX_REGEX_CACHE_ENTRIES,
+    };
+
+    pub(crate) fn from_limits(limits: &ExecutionLimits) -> Self {
+        RegexLimits {
+            max_pattern_length: limits.max_regex_pattern_length,
+            compiled_size: limits.max_regex_compiled_size,
+            dfa_size: limits.max_regex_dfa_size,
+            cache_entries: limits
+                .max_regex_cache_entries
+                .unwrap_or(DEFAULT_MAX_REGEX_CACHE_ENTRIES),
+        }
+    }
+
+    /// Fails when the pattern is longer than the limit allows.
+    pub(crate) fn check_pattern(&self, pattern: &str) -> Result<(), Error> {
+        match self.max_pattern_length {
+            Some(max) if pattern.len() > max => Err(exceeded(
+                LimitKind::MaxRegexPatternLength,
+                max,
+                pattern.len(),
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    pub(crate) fn effective_size(&self) -> usize {
+        self.compiled_size.unwrap_or(DEFAULT_SIZE_LIMIT)
+    }
+
+    pub(crate) fn effective_dfa(&self) -> usize {
+        self.dfa_size.unwrap_or(DEFAULT_DFA_SIZE_LIMIT)
+    }
+
+    /// Applies the limits to a builder.
+    pub(crate) fn configure<'b>(&self, builder: &'b mut RegexBuilder) -> &'b mut RegexBuilder {
+        builder
+            .size_limit(self.effective_size())
+            .dfa_size_limit(self.effective_dfa())
+    }
+
+    /// The limit error for a compilation failure that is a size problem.
+    pub(crate) fn size_error(&self, error: &regex::Error) -> Option<Error> {
+        match error {
+            regex::Error::CompiledTooBig(_) => Some(exceeded(
+                LimitKind::MaxRegexCompiledSize,
+                self.effective_size(),
+                self.effective_size().saturating_add(1),
+            )),
+            _ => None,
+        }
+    }
+}
+
+/// A compiled regular expression with the limits it was compiled under: it
+/// may only be reused for an evaluation whose limits are at least as lenient.
+pub(crate) struct Cached {
+    pub regex: Regex,
+    pub size: usize,
+    pub dfa: usize,
+}
+
+impl Cached {
+    pub(crate) fn fits(&self, limits: &RegexLimits) -> bool {
+        self.size <= limits.effective_size() && self.dfa <= limits.effective_dfa()
+    }
+}
+
+fn cache() -> &'static Mutex<HashMap<String, Cached>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Cached>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// The cache of the JavaScript dialect, see [`crate::ops::js_matches_with`].
+pub(crate) fn js_cache() -> &'static Mutex<HashMap<String, Cached>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Cached>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Inserts into a cache, emptying it first when it holds `max` entries.
+pub(crate) fn cache_insert(
+    cache: &mut HashMap<String, Cached>,
+    key: String,
+    value: Cached,
+    max: usize,
+) {
+    if cache.len() >= max.max(1) {
+        cache.clear();
+    }
+    cache.insert(key, value);
 }
 
 /// Runs `preg_match($pattern, $subject)`.
@@ -20,27 +126,68 @@ fn cache() -> &'static Mutex<HashMap<String, Regex>> {
 /// The error is the text PHP would append after `preg_match()` in its warning,
 /// for instance `": Delimiter must not be alphanumeric, backslash, or NUL byte"`.
 pub fn preg_match(pattern: &str, subject: &str) -> Result<bool, String> {
-    if let Some(re) = cache().lock().unwrap().get(pattern) {
-        return Ok(re.is_match(subject));
+    match preg_match_with(pattern, subject, &RegexLimits::DEFAULT) {
+        Ok(matched) => Ok(matched),
+        Err(PregError::Warning(w)) => Err(w),
+        // the default limits are the regex crate's own: a pattern over them is just invalid
+        Err(PregError::Limit(_)) => {
+            Err(": Compilation failed: regular expression is too large at offset 0".into())
+        }
     }
-    let re = compile(pattern)?;
+}
+
+/// Why [`preg_match_with`] failed.
+pub(crate) enum PregError {
+    /// PHP's warning text (an invalid pattern).
+    Warning(String),
+    /// A resource limit.
+    Limit(Error),
+}
+
+impl From<String> for PregError {
+    fn from(w: String) -> Self {
+        PregError::Warning(w)
+    }
+}
+
+/// Like [`preg_match`], under `limits`.
+pub(crate) fn preg_match_with(
+    pattern: &str,
+    subject: &str,
+    limits: &RegexLimits,
+) -> Result<bool, PregError> {
+    limits.check_pattern(pattern).map_err(PregError::Limit)?;
+    if let Some(cached) = cache().lock().unwrap().get(pattern) {
+        if cached.fits(limits) {
+            return Ok(cached.regex.is_match(subject));
+        }
+    }
+    let re = compile(pattern, limits)?;
     let matched = re.is_match(subject);
-    let mut cache = cache().lock().unwrap();
-    if cache.len() >= CACHE_LIMIT {
-        cache.clear();
-    }
-    cache.insert(pattern.to_owned(), re);
+    let cached = Cached {
+        regex: re,
+        size: limits.effective_size(),
+        dfa: limits.effective_dfa(),
+    };
+    cache_insert(
+        &mut cache().lock().unwrap(),
+        pattern.to_owned(),
+        cached,
+        limits.cache_entries,
+    );
     Ok(matched)
 }
 
-fn compile(pattern: &str) -> Result<Regex, String> {
+fn compile(pattern: &str, limits: &RegexLimits) -> Result<Regex, PregError> {
     let p = pattern.trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
     let mut chars = p.char_indices();
     let Some((_, delim)) = chars.next() else {
-        return Err(": Empty regular expression".into());
+        return Err(PregError::Warning(": Empty regular expression".into()));
     };
     if delim.is_alphanumeric() || delim == '\\' || delim == '\0' {
-        return Err(": Delimiter must not be alphanumeric, backslash, or NUL byte".into());
+        return Err(PregError::Warning(
+            ": Delimiter must not be alphanumeric, backslash, or NUL byte".into(),
+        ));
     }
     let (closing, nested) = match delim {
         '(' => (')', true),
@@ -69,11 +216,11 @@ fn compile(pattern: &str) -> Result<Regex, String> {
         }
     }
     let Some(end) = end else {
-        return Err(if nested {
+        return Err(PregError::Warning(if nested {
             format!(": No ending matching delimiter '{}' found", closing)
         } else {
             format!(": No ending delimiter '{}' found", closing)
-        });
+        }));
     };
     let body = &p[body_start..end];
     let modifiers = &p[end + closing.len_utf8()..];
@@ -89,7 +236,12 @@ fn compile(pattern: &str) -> Result<Regex, String> {
             'U' => builder_flags.4 = true,
             'A' => anchored = true,
             'u' | 'D' | 'S' | 'X' | 'J' | 'n' | ' ' | '\n' | '\r' => {}
-            other => return Err(format!(": Unknown modifier '{}'", other)),
+            other => {
+                return Err(PregError::Warning(format!(
+                    ": Unknown modifier '{}'",
+                    other
+                )))
+            }
         }
     }
     let source = if anchored {
@@ -97,21 +249,27 @@ fn compile(pattern: &str) -> Result<Regex, String> {
     } else {
         body.to_owned()
     };
-    RegexBuilder::new(&source)
+    let mut builder = RegexBuilder::new(&source);
+    limits
+        .configure(&mut builder)
         .case_insensitive(builder_flags.0)
         .multi_line(builder_flags.1)
         .dot_matches_new_line(builder_flags.2)
         .ignore_whitespace(builder_flags.3)
-        .swap_greed(builder_flags.4)
-        .build()
-        .map_err(|e| {
-            format!(
-                ": Compilation failed: {} at offset 0",
-                e.to_string()
-                    .lines()
-                    .last()
-                    .unwrap_or("invalid pattern")
-                    .trim()
-            )
-        })
+        .swap_greed(builder_flags.4);
+    builder.build().map_err(|e| {
+        if limits.compiled_size.is_some() {
+            if let Some(limit_error) = limits.size_error(&e) {
+                return PregError::Limit(limit_error);
+            }
+        }
+        PregError::Warning(format!(
+            ": Compilation failed: {} at offset 0",
+            e.to_string()
+                .lines()
+                .last()
+                .unwrap_or("invalid pattern")
+                .trim()
+        ))
+    })
 }

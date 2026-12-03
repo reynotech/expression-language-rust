@@ -4,11 +4,12 @@
 //! integer overflow to float, `TypeError`s for non-numeric operands, etc.
 
 use crate::error::{Error, Result};
-use crate::value::{float_to_int, Array, Key, Value};
+use crate::limits::{exceeded, Budget, ExecutionLimits, LimitKind, DEFAULT_MAX_RANGE_LENGTH};
+use crate::pcre::{self, Cached, RegexLimits};
+use crate::value::{float_to_int, Array, ArrayBuilder, Key, Value};
 use regex::{Regex, RegexBuilder};
 use std::cmp::Ordering;
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 
 /// A PHP number.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -295,6 +296,14 @@ fn nums(l: &Value, op: &str, r: &Value) -> Result<(Num, Num)> {
 fn to_int_operand(v: &Value, other: &Value, op: &str, left: bool) -> Result<i64> {
     Ok(match to_num(v, other, op, left)? {
         Num::Int(i) => i,
+        // PHP saturates a numeric string beyond 64 bits (an actual float wraps)
+        Num::Float(f) if matches!(v, Value::String(_)) => {
+            if f.is_finite() {
+                f as i64
+            } else {
+                0
+            }
+        }
         Num::Float(f) => float_to_int(f),
     })
 }
@@ -375,20 +384,45 @@ pub fn pow(l: &Value, r: &Value) -> Result<Value> {
     let (a, b) = nums(l, "**", r)?;
     if let (Num::Int(base), Num::Int(exp)) = (a, b) {
         if exp >= 0 {
-            let exact = match u32::try_from(exp) {
-                Ok(e) => base.checked_pow(e),
-                Err(_) => match base {
-                    0 | 1 => Some(base),
-                    -1 => Some(if exp % 2 == 0 { 1 } else { -1 }),
-                    _ => None,
-                },
-            };
-            if let Some(v) = exact {
-                return Ok(Value::Int(v));
-            }
+            return Ok(int_pow(base, exp));
         }
     }
     Ok(Value::Float(a.as_f64().powf(b.as_f64())))
+}
+
+/// `base ** exp` of two integers, `exp >= 0`, by squaring like PHP's
+/// `pow_function`: once a step overflows, the rest is done in floating point,
+/// which keeps PHP's rounding and the sign of huge odd powers.
+fn int_pow(base: i64, exp: i64) -> Value {
+    if exp == 0 {
+        return Value::Int(1);
+    }
+    if base == 0 {
+        return Value::Int(0);
+    }
+    let (mut result, mut square, mut left) = (1i64, base, exp);
+    while left >= 1 {
+        if left % 2 != 0 {
+            left -= 1;
+            match result.checked_mul(square) {
+                Some(v) => result = v,
+                None => {
+                    let product = result as f64 * square as f64;
+                    return Value::Float(product * (square as f64).powf(left as f64));
+                }
+            }
+        } else {
+            left /= 2;
+            match square.checked_mul(square) {
+                Some(v) => square = v,
+                None => {
+                    let product = square as f64 * square as f64;
+                    return Value::Float(result as f64 * product.powf(left as f64));
+                }
+            }
+        }
+    }
+    Value::Int(result)
 }
 
 pub fn neg(v: &Value) -> Result<Value> {
@@ -470,6 +504,16 @@ pub fn concat(l: &Value, r: &Value) -> Result<Value> {
     Ok(Value::String(s))
 }
 
+/// [`concat`] that checks the length of the result against the limits of
+/// `budget` before building it.
+pub(crate) fn concat_with(l: &Value, r: &Value, budget: &Budget<'_>) -> Result<Value> {
+    let mut s = to_php_string(l)?;
+    let r = to_php_string(r)?;
+    budget.check_string_len(s.len().saturating_add(r.len()))?;
+    s.push_str(&r);
+    Ok(Value::String(s))
+}
+
 // ---------------------------------------------------------------------------
 // Comparison
 // ---------------------------------------------------------------------------
@@ -513,6 +557,8 @@ pub fn compare(l: &Value, r: &Value) -> Option<Ordering> {
         }
         (Int(a), Int(b)) => Some(a.cmp(b)),
         (Int(_) | Float(_), Int(_) | Float(_)) => cmp_num(num_of(l)?, num_of(r)?),
+        // NaN is uncomparable with any string, numeric or not
+        (Float(f), String(_)) | (String(_), Float(f)) if f.is_nan() => None,
         (Int(_) | Float(_), String(s)) => match numeric_string(s) {
             Some(n) => cmp_num(num_of(l)?, n),
             None => Some(to_php_string(l).ok()?.as_bytes().cmp(s.as_bytes())),
@@ -522,7 +568,7 @@ pub fn compare(l: &Value, r: &Value) -> Option<Ordering> {
             None => Some(s.as_bytes().cmp(to_php_string(r).ok()?.as_bytes())),
         },
         (String(a), String(b)) => match (numeric_string(a), numeric_string(b)) {
-            (Some(x), Some(y)) => cmp_num(x, y),
+            (Some(x), Some(y)) => cmp_numeric_strings(a, x, b, y),
             _ => Some(a.as_bytes().cmp(b.as_bytes())),
         },
         (Array(a), Array(b)) => {
@@ -550,6 +596,32 @@ pub fn compare(l: &Value, r: &Value) -> Option<Ordering> {
             }
         }
         (Object(_), _) | (_, Object(_)) => None,
+    }
+}
+
+/// `Some(1)` / `Some(-1)` for a string written as an integer that does not fit
+/// 64 bits (`oflow` in PHP's `is_numeric_string`).
+fn integer_overflow(text: &str, value: Num) -> Option<i8> {
+    match value {
+        Num::Float(f) if !text.contains(['.', 'e', 'E']) => Some(if f < 0.0 { -1 } else { 1 }),
+        _ => None,
+    }
+}
+
+/// PHP's `zendi_smart_str_compare` for two numeric strings: when floating point
+/// cannot tell two huge values apart they are compared as strings.
+fn cmp_numeric_strings(a: &str, x: Num, b: &str, y: Num) -> Option<Ordering> {
+    let (over_a, over_b) = (integer_overflow(a, x), integer_overflow(b, y));
+    let as_strings = || Some(a.as_bytes().cmp(b.as_bytes()));
+    if over_a.is_some() && over_a == over_b && x.as_f64() - y.as_f64() == 0.0 {
+        return as_strings();
+    }
+    // an integer against a string beyond 64 bits: the overflowing side wins
+    match (x, y, over_a, over_b) {
+        (Num::Int(_), _, _, Some(side)) => Some(0.cmp(&side)),
+        (_, Num::Int(_), Some(side), _) => Some(side.cmp(&0)),
+        (Num::Float(p), Num::Float(q), _, _) if p == q && !p.is_finite() => as_strings(),
+        _ => cmp_num(x, y),
     }
 }
 
@@ -625,10 +697,165 @@ pub fn strict_eq(l: &Value, r: &Value) -> bool {
 /// higher; this protects against accidental multi-gigabyte arrays).
 pub const MAX_RANGE_LENGTH: u64 = 1_000_000;
 
+/// What one element of a range costs in [`Value::approx_size`] units: the
+/// entry, its integer key and the value.
+const RANGE_ELEMENT_SIZE: usize = 48;
+
+/// Checks that a range of `count` elements may be built: the cap of the
+/// `..` operator, then the size limits of the array. `too_large` builds the
+/// historical error used while the cap is the default one.
+fn check_range_count(
+    count: u128,
+    budget: &Budget<'_>,
+    too_large: impl Fn(u128) -> Error,
+) -> Result<()> {
+    if let Some(max) = budget.range_cap() {
+        if count > max as u128 {
+            return Err(if max == DEFAULT_MAX_RANGE_LENGTH {
+                too_large(count)
+            } else {
+                exceeded(
+                    LimitKind::MaxRangeLength,
+                    max,
+                    usize::try_from(count).unwrap_or(usize::MAX),
+                )
+            });
+        }
+    }
+    let count = usize::try_from(count).unwrap_or(usize::MAX);
+    budget.check_array_len(count)?;
+    budget.precheck_size(count.saturating_mul(RANGE_ELEMENT_SIZE))
+}
+
+/// A validated `a..b`: every check of the range (types, finiteness, the range
+/// cap, the array and size limits) has run, but the elements do not exist
+/// yet. [`materialise`](Self::materialise) builds them; `x in a..b` does not
+/// need to when the range is a run of integers.
+pub(crate) enum RangePlan {
+    /// Already built (the character ranges of PHP: 256 elements at most).
+    Built(Value),
+    /// The integers between the two ends, in either direction.
+    Ints { first: i64, last: i64 },
+    /// PHP's range with a float end: `count` floats from `first` to `last`.
+    Floats { first: f64, last: f64, count: u64 },
+    /// The JavaScript range of numbers or characters.
+    Js {
+        first: f64,
+        last: f64,
+        length: f64,
+        chars: bool,
+    },
+}
+
+/// How many elements of a range are reserved before they are built (a range
+/// the limits let through may be much longer: the rest grows as needed).
+const MATERIALISE_RESERVE: u128 = 65_536;
+
+impl RangePlan {
+    /// The elements of the range.
+    pub(crate) fn materialise(self) -> Value {
+        match self {
+            RangePlan::Built(value) => value,
+            RangePlan::Ints { first, last } => {
+                let count = (i128::from(first) - i128::from(last)).unsigned_abs() + 1;
+                let mut out = ArrayBuilder::with_capacity(count.min(MATERIALISE_RESERVE) as usize);
+                if first <= last {
+                    for i in first..=last {
+                        out.push(Value::Int(i));
+                    }
+                } else {
+                    for i in (last..=first).rev() {
+                        out.push(Value::Int(i));
+                    }
+                }
+                Value::Array(out.build())
+            }
+            RangePlan::Floats { first, last, count } => {
+                let mut out = ArrayBuilder::with_capacity(
+                    u128::from(count).min(MATERIALISE_RESERVE) as usize,
+                );
+                for i in 0..count {
+                    let step = i as f64;
+                    out.push(Value::Float(if first <= last {
+                        first + step
+                    } else {
+                        first - step
+                    }));
+                }
+                Value::Array(out.build())
+            }
+            RangePlan::Js {
+                first,
+                last,
+                length,
+                chars,
+            } => {
+                let step = if first <= last { 1.0 } else { -1.0 };
+                let mut out = ArrayBuilder::with_capacity(
+                    u128::from(length as u64).min(MATERIALISE_RESERVE) as usize,
+                );
+                for i in 0..length as u64 {
+                    let n = first + i as f64 * step;
+                    out.push(if chars {
+                        Value::String(char::from_u32(n as u32).unwrap_or('\u{fffd}').to_string())
+                    } else {
+                        js_number_value(n)
+                    });
+                }
+                Value::Array(out.build())
+            }
+        }
+    }
+
+    /// For a range that is a list of consecutive integers: the smallest and
+    /// the largest of them, and how many there are.
+    pub(crate) fn int_run(&self) -> Option<(i64, i64, usize)> {
+        match *self {
+            RangePlan::Ints { first, last } => {
+                let count = (i128::from(first) - i128::from(last)).unsigned_abs() + 1;
+                Some((
+                    first.min(last),
+                    first.max(last),
+                    usize::try_from(count).ok()?,
+                ))
+            }
+            RangePlan::Js {
+                first,
+                last,
+                length,
+                chars: false,
+            } if first.fract() == 0.0
+                && last.fract() == 0.0
+                && first.abs() <= JS_MAX_SAFE_INT
+                && last.abs() <= JS_MAX_SAFE_INT =>
+            {
+                // every element is an integer of the safe range: `js_number_value` gives an `Int`
+                Some((
+                    first.min(last) as i64,
+                    first.max(last) as i64,
+                    usize::try_from(length as u64).ok()?,
+                ))
+            }
+            _ => None,
+        }
+    }
+}
+
 /// PHP's `range($start, $end)` with the default step (PHP >= 8.3 semantics).
 pub fn range(start: &Value, end: &Value) -> Result<Value> {
+    range_with(start, end, &Budget::new(&ExecutionLimits::DEFAULT))
+}
+
+/// [`range`] under the limits of `budget`.
+pub(crate) fn range_with(start: &Value, end: &Value, budget: &Budget<'_>) -> Result<Value> {
+    range_plan(start, end, budget).map(RangePlan::materialise)
+}
+
+/// Every check of [`range_with`], without building the elements.
+pub(crate) fn range_plan(start: &Value, end: &Value, budget: &Budget<'_>) -> Result<RangePlan> {
     // PHP refuses ranges above 2^30 elements; we also refuse anything above
-    // MAX_RANGE_LENGTH to avoid accidental multi-gigabyte allocations.
+    // the range cap (1,000,000 by default) to avoid accidental multi-gigabyte
+    // allocations.
     const PHP_MAX_SIZE: u128 = 1_073_741_824;
     fn too_large(a: &Num, b: &Num, count: u128) -> Error {
         if count > PHP_MAX_SIZE {
@@ -664,11 +891,11 @@ pub fn range(start: &Value, end: &Value) -> Result<Value> {
                 } else {
                     (y..=x).rev().collect()
                 };
-                return Ok(Value::list(
+                return Ok(RangePlan::Built(Value::list(
                     bytes
                         .into_iter()
                         .map(|c| Value::String(char::from(c).to_string())),
-                ));
+                )));
             }
         }
     }
@@ -715,36 +942,28 @@ pub fn range(start: &Value, end: &Value) -> Result<Value> {
             ));
         }
         let count = (span.floor() as u128).saturating_add(1);
-        if count > u128::from(MAX_RANGE_LENGTH) {
+        check_range_count(count, budget, |c| too_large(&a, &b, c))?;
+        // even with every limit lifted, PHP's own maximum array size applies
+        if count > PHP_MAX_SIZE {
             return Err(too_large(&a, &b, count));
         }
-        let count = count as u64;
-        let mut out = Array::new();
-        for i in 0..count {
-            let step = i as f64;
-            out.push(Value::Float(if x <= y { x + step } else { x - step }));
-        }
-        return Ok(Value::Array(out));
+        return Ok(RangePlan::Floats {
+            first: x,
+            last: y,
+            count: count as u64,
+        });
     }
 
     let (Num::Int(x), Num::Int(y)) = (a, b) else {
         unreachable!("float endpoints handled above")
     };
     let count = (i128::from(x) - i128::from(y)).unsigned_abs() + 1;
-    if count > u128::from(MAX_RANGE_LENGTH) {
+    check_range_count(count, budget, |c| too_large(&a, &b, c))?;
+    // even with every limit lifted, PHP's own maximum array size applies
+    if count > PHP_MAX_SIZE {
         return Err(too_large(&a, &b, count));
     }
-    let mut out = Array::new();
-    if x <= y {
-        for i in x..=y {
-            out.push(Value::Int(i));
-        }
-    } else {
-        for i in (y..=x).rev() {
-            out.push(Value::Int(i));
-        }
-    }
-    Ok(Value::Array(out))
+    Ok(RangePlan::Ints { first: x, last: y })
 }
 
 /// `in_array($needle, $haystack, true)`.
@@ -872,7 +1091,7 @@ pub fn js_to_number(v: &Value) -> f64 {
 }
 
 fn js_string_to_number(s: &str) -> f64 {
-    let t = s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    let t = s.trim_matches(crate::js::is_js_space);
     if t.is_empty() {
         return 0.0;
     }
@@ -940,6 +1159,16 @@ pub fn js_in_array(needle: &Value, haystack: &Value) -> Result<bool> {
 
 /// `BinaryNode.range()` of the TypeScript port.
 pub fn js_range(start: &Value, end: &Value) -> Result<Value> {
+    js_range_with(start, end, &Budget::new(&ExecutionLimits::DEFAULT))
+}
+
+/// [`js_range`] under the limits of `budget`.
+pub(crate) fn js_range_with(start: &Value, end: &Value, budget: &Budget<'_>) -> Result<Value> {
+    js_range_plan(start, end, budget).map(RangePlan::materialise)
+}
+
+/// Every check of [`js_range_with`], without building the elements.
+pub(crate) fn js_range_plan(start: &Value, end: &Value, budget: &Budget<'_>) -> Result<RangePlan> {
     static NUMERIC: OnceLock<Regex> = OnceLock::new();
     let numeric_re = NUMERIC.get_or_init(|| {
         Regex::new(r"^[ \t\n\r\x0b\x0c]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\x0b\x0c]*$")
@@ -978,29 +1207,44 @@ pub fn js_range(start: &Value, end: &Value) -> Result<Value> {
         ));
     }
     let length = (last - first).abs().floor() + 1.0;
-    if length > MAX_RANGE_LENGTH as f64 {
-        return Err(Error::Value(format!(
+    // a length beyond u128 cannot be told from "huge"
+    let count = if length >= 3.0e38 {
+        u128::MAX
+    } else {
+        length as u128
+    };
+    check_range_count(count, budget, |_| {
+        Error::Value(format!(
             "range(): The range would have {} elements, the maximum is {}.",
             js_number_to_string(length),
             MAX_RANGE_LENGTH
+        ))
+    })?;
+    // no host limit can lift the absolute cap: 2^30 elements, like PHP's maximum array size
+    if count > 1_073_741_824 {
+        return Err(Error::Value(format!(
+            "range(): The range would have {} elements, the maximum is {}.",
+            js_number_to_string(length),
+            1_073_741_824u64
         )));
     }
-    let step = if first <= last { 1.0 } else { -1.0 };
-    let mut out = Array::new();
-    for i in 0..length as u64 {
-        let n = first + i as f64 * step;
-        out.push(if chars {
-            Value::String(char::from_u32(n as u32).unwrap_or('\u{fffd}').to_string())
-        } else {
-            js_number_value(n)
-        });
-    }
-    Ok(Value::Array(out))
+    Ok(RangePlan::Js {
+        first,
+        last,
+        length,
+        chars,
+    })
 }
 
 /// `BinaryNode.evaluateMatches()` of the TypeScript port: `/pattern/flags`
 /// or a bare pattern, tested against `subject`.
 pub fn js_matches(regexp: &str, subject: &str) -> Result<bool> {
+    js_matches_with(regexp, subject, &RegexLimits::DEFAULT)
+}
+
+/// [`js_matches`] under regular expression limits.
+pub(crate) fn js_matches_with(regexp: &str, subject: &str, limits: &RegexLimits) -> Result<bool> {
+    limits.check_pattern(regexp)?;
     let invalid = |why: String| {
         Error::Syntax(format!(
             "Regexp \"{}\" passed to \"matches\" is not valid.[SyntaxError: {}]",
@@ -1035,27 +1279,46 @@ pub fn js_matches(regexp: &str, subject: &str) -> Result<bool> {
         )));
     }
 
-    static CACHE: OnceLock<Mutex<HashMap<String, Regex>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(re) = cache.lock().unwrap().get(regexp) {
-        return Ok(re.is_match(subject));
+    // a sticky expression only matches at the start (`lastIndex` is 0)
+    let sticky = seen.contains('y');
+    let test = |regex: &Regex| match sticky {
+        true => regex.find(subject).is_some_and(|m| m.start() == 0),
+        false => regex.is_match(subject),
+    };
+    let cache = pcre::js_cache();
+    if let Some(cached) = cache.lock().unwrap().get(regexp) {
+        if cached.fits(limits) {
+            return Ok(test(&cached.regex));
+        }
     }
-    let re = RegexBuilder::new(pattern)
+    let mut builder = RegexBuilder::new(pattern);
+    limits
+        .configure(&mut builder)
         .case_insensitive(seen.contains('i'))
         .multi_line(seen.contains('m'))
-        .dot_matches_new_line(seen.contains('s'))
-        .build()
-        .map_err(|e| {
-            invalid(format!(
-                "Invalid regular expression: /{}/{}: {}",
-                pattern, flags, e
-            ))
-        })?;
-    let matched = re.is_match(subject);
-    let mut cache = cache.lock().unwrap();
-    if cache.len() >= 4096 {
-        cache.clear();
-    }
-    cache.insert(regexp.to_owned(), re);
+        .dot_matches_new_line(seen.contains('s'));
+    let re = builder.build().map_err(|e| {
+        if limits.compiled_size.is_some() {
+            if let Some(limit_error) = limits.size_error(&e) {
+                return limit_error;
+            }
+        }
+        invalid(format!(
+            "Invalid regular expression: /{}/{}: {}",
+            pattern, flags, e
+        ))
+    })?;
+    let matched = test(&re);
+    let cached = Cached {
+        regex: re,
+        size: limits.effective_size(),
+        dfa: limits.effective_dfa(),
+    };
+    pcre::cache_insert(
+        &mut cache.lock().unwrap(),
+        regexp.to_owned(),
+        cached,
+        limits.cache_entries,
+    );
     Ok(matched)
 }

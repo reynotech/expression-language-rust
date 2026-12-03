@@ -16,6 +16,13 @@
 //!  - `ArgumentsNodeTest` has no node of its own in Rust (arguments are a
 //!    `Vec<Node>`); its compile output is checked through a function whose
 //!    compiler just joins its already-compiled arguments.
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 
 use expression_language::*;
 

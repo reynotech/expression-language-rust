@@ -1,0 +1,79 @@
+name: Fuzz
+
+# Runs every cargo-fuzz target (fuzz/fuzz_targets) with libFuzzer on nightly:
+# weekly, on demand, and briefly when the fuzz crate itself changes. A crash,
+# hang or out-of-memory input fails the job and is uploaded as an artifact
+# (see fuzz/README.md to reproduce and minimise it).
+
+on:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: "Seconds to fuzz each target"
+        default: "300"
+        required: false
+  schedule:
+    - cron: "0 3 * * 0"
+  pull_request:
+    paths:
+      - "fuzz/**"
+      - "tools/make-fuzz-corpus.py"
+      - ".github/workflows/fuzz.yml"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # weekly: 10 minutes per target; manual runs choose; pull requests only smoke-test
+  FUZZ_SECONDS: ${{ github.event_name == 'workflow_dispatch' && inputs.seconds || github.event_name == 'schedule' && '600' || '20' }}
+
+jobs:
+  fuzz:
+    name: fuzz ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [lexer, parser, evaluate, compile, roundtrip, serialized]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          # the prebuilt cargo-fuzz binary defaults to a musl target, which is not installed
+          targets: x86_64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: fuzz
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      # the corpus libFuzzer grew in earlier runs
+      - name: restore the corpus
+        uses: actions/cache@v4
+        with:
+          path: fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
+      # the seeds are not committed; the serialized target also needs JSON trees
+      - name: generate the seeds
+        run: python3 tools/make-fuzz-corpus.py ${{ matrix.target == 'serialized' && '--serialized' || '' }}
+      - name: fuzz
+        run: >
+          cargo fuzz run --target x86_64-unknown-linux-gnu ${{ matrix.target }} --
+          -max_total_time=${{ env.FUZZ_SECONDS }}
+          -timeout=10
+          -rss_limit_mb=4096
+          -print_final_stats=1
+      - name: minimise the corpus
+        if: success()
+        run: cargo fuzz cmin --target x86_64-unknown-linux-gnu ${{ matrix.target }}
+      - name: upload the crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crashes-${{ matrix.target }}
+          path: fuzz/artifacts/${{ matrix.target }}
+          if-no-files-found: warn
+          retention-days: 30

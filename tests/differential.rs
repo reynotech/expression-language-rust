@@ -1,6 +1,13 @@
 //! Differential tests: every case was run through the real Symfony
 //! ExpressionLanguage (PHP 8.5) by `tools/php-oracle`; we must produce the
 //! same result, error class/message, compiled PHP code and dump.
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 
 use expression_language::*;
 use serde_json::Value as J;
@@ -62,6 +69,10 @@ fn strip_called_in(m: &str) -> &str {
     m.split(", called in ").next().unwrap()
 }
 
+fn require_fixtures() -> bool {
+    std::env::var("EXPRESSION_LANGUAGE_REQUIRE_FIXTURES").is_ok_and(|v| !v.is_empty() && v != "0")
+}
+
 fn norm(class: &str) -> &str {
     if class == "ArgumentCountError" {
         "TypeError"
@@ -76,8 +87,14 @@ fn show(v: &Value) -> String {
 
 fn run(file: &str) -> (usize, Vec<String>) {
     let path = format!("{}/tests/fixtures/{}", env!("CARGO_MANIFEST_DIR"), file);
-    // the fixtures are not shipped in the published crate: skip when absent
+    // The fixtures are not shipped in the published crate, so a standalone
+    // `cargo test` of the package skips these tests. CI sets
+    // EXPRESSION_LANGUAGE_REQUIRE_FIXTURES=1, which turns a missing fixture
+    // into a failure.
     let Ok(text) = std::fs::read_to_string(&path) else {
+        if require_fixtures() {
+            panic!("fixture {path} is missing; run tools/regen-fixtures.sh");
+        }
         eprintln!("skipping: {path} not found");
         return (0, Vec::new());
     };

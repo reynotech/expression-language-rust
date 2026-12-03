@@ -84,6 +84,14 @@ impl ParsedExpression {
         }
     }
 
+    /// Wraps a tree that is already shared (no copy of the tree).
+    pub(crate) fn from_arc(expression: &str, nodes: Arc<Node>) -> Self {
+        ParsedExpression {
+            expression: Arc::from(expression),
+            nodes,
+        }
+    }
+
     /// The root node of the tree.
     pub fn nodes(&self) -> &Node {
         &self.nodes

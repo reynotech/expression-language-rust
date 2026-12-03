@@ -4,6 +4,13 @@
 //! (`{ attributes, nodes: { left, right } }`), a Rust node tree is a typed
 //! enum, so a real tree is round-tripped instead. `getNodes()` returning
 //! `false` is `Err`, and the console spy is meaningless.
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 
 use expression_language::serialized::SerializedParsedExpression;
 

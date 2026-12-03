@@ -2,6 +2,7 @@
 
 use crate::error::{Error, Result};
 use crate::function::Dialect;
+use crate::limits::{exceeded, ExecutionLimits, LimitKind};
 use crate::token::{Token, TokenStream, TokenType, TokenValue};
 
 /// Operators in the exact order Symfony's regular expression tries them
@@ -84,21 +85,58 @@ const OPERATORS_JS: &[(&str, bool)] = &[
 ];
 
 /// Tokenizes expressions.
+///
+/// A lexer can enforce the parse-time part of an
+/// [`ExecutionLimits`]: the length of the expression
+/// and the number of tokens.
+///
+/// ```
+/// use expression_language::{Error, ExecutionLimits, LimitKind, Lexer};
+///
+/// let lexer = Lexer::with_limits(&ExecutionLimits::default().with_max_tokens(3));
+/// assert!(lexer.tokenize("1 + 2").is_ok());
+/// match lexer.tokenize("1 + 2 + 3").unwrap_err() {
+///     Error::Limit(e) => assert_eq!(e.limit, LimitKind::MaxTokens),
+///     other => panic!("{other:?}"),
+/// }
+/// ```
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Lexer {
     dialect: Dialect,
+    max_length: Option<usize>,
+    max_tokens: Option<usize>,
 }
 
 impl Lexer {
     pub fn new() -> Self {
         Lexer {
             dialect: Dialect::Php,
+            max_length: None,
+            max_tokens: None,
         }
     }
 
     /// A lexer speaking the given [`Dialect`].
     pub fn with_dialect(dialect: Dialect) -> Self {
-        Lexer { dialect }
+        Lexer {
+            dialect,
+            ..Lexer::new()
+        }
+    }
+
+    /// A PHP-dialect lexer enforcing `max_expression_length` and `max_tokens`
+    /// of the limits.
+    pub fn with_limits(limits: &ExecutionLimits) -> Self {
+        Lexer::new().limited_by(limits)
+    }
+
+    /// This lexer, enforcing `max_expression_length` and `max_tokens` of the
+    /// limits (keeps the dialect).
+    #[must_use]
+    pub fn limited_by(mut self, limits: &ExecutionLimits) -> Self {
+        self.max_length = limits.max_expression_length;
+        self.max_tokens = limits.max_tokens;
+        self
     }
 
     /// The dialect this lexer follows.
@@ -108,6 +146,35 @@ impl Lexer {
 
     /// Tokenizes an expression.
     pub fn tokenize(&self, expression: &str) -> Result<TokenStream> {
+        self.tokenize_impl(expression, false)
+    }
+
+    /// Like [`tokenize`](Self::tokenize), also recording the byte range of
+    /// every token ([`TokenStream::token_ranges`]), which
+    /// [`Parser::parse_with_spans`](crate::Parser::parse_with_spans) needs.
+    ///
+    /// ```
+    /// use expression_language::Lexer;
+    ///
+    /// let stream = Lexer::new().tokenize_with_spans("a + 12").unwrap();
+    /// // a, +, 12 and the end of the expression
+    /// assert_eq!(stream.token_ranges().unwrap(), &[(0, 1), (2, 3), (4, 6), (6, 6)]);
+    /// ```
+    pub fn tokenize_with_spans(&self, expression: &str) -> Result<TokenStream> {
+        self.tokenize_impl(expression, true)
+    }
+
+    fn tokenize_impl(&self, expression: &str, record: bool) -> Result<TokenStream> {
+        // before anything is copied or scanned
+        if let Some(max) = self.max_length {
+            if expression.len() > max {
+                return Err(exceeded(
+                    LimitKind::MaxExpressionLength,
+                    max,
+                    expression.len(),
+                ));
+            }
+        }
         let expression: String = expression
             .chars()
             .map(|c| {
@@ -141,15 +208,21 @@ impl Lexer {
         let mut cursor = 0usize;
         let mut tokens: Vec<Token> = Vec::new();
         let mut brackets: Vec<(u8, usize)> = Vec::new();
+        let mut ranges: Vec<(usize, usize)> = Vec::new();
 
         let syntax = |msg: String, at: usize| Error::syntax(msg, pos(at), &expression, None, None);
 
+        let max_tokens = self.max_tokens.unwrap_or(usize::MAX);
         while cursor < end {
+            if tokens.len() > max_tokens {
+                return Err(exceeded(LimitKind::MaxTokens, max_tokens, tokens.len()));
+            }
             let c = b[cursor];
             if c == b' ' {
                 cursor += 1;
                 continue;
             }
+            let (token_start, token_count) = (cursor, tokens.len());
 
             let number_end = if js {
                 match_number_js(b, cursor)
@@ -244,8 +317,14 @@ impl Lexer {
                     cursor,
                 ));
             }
+            if record && tokens.len() > token_count {
+                ranges.push((token_start, cursor));
+            }
         }
 
+        if tokens.len() > max_tokens {
+            return Err(exceeded(LimitKind::MaxTokens, max_tokens, tokens.len()));
+        }
         tokens.push(Token::new(
             TokenType::Eof,
             TokenValue::None,
@@ -256,7 +335,12 @@ impl Lexer {
             return Err(syntax(format!("Unclosed \"{}\".", expect as char), cur));
         }
 
-        Ok(TokenStream::new(tokens, expression))
+        let stream = TokenStream::new(tokens, expression);
+        if record {
+            ranges.push((end, end));
+            return Ok(stream.with_ranges(ranges));
+        }
+        Ok(stream)
     }
 }
 
@@ -342,6 +426,17 @@ fn match_number(b: &[u8], i: usize) -> Option<usize> {
         }
     }
     Some(end)
+}
+
+/// The source text of the number literal that starts at byte `offset` of
+/// `expression` (separators included), as the PHP lexer reads it.
+pub(crate) fn number_literal_at(expression: &str, offset: usize) -> Option<&str> {
+    let b = expression.as_bytes();
+    if offset >= b.len() {
+        return None;
+    }
+    let end = match_number(b, offset)?;
+    expression.get(offset..end)
 }
 
 /// `0 + "12"` in PHP: an int when it fits, a float otherwise.

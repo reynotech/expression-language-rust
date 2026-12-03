@@ -5,6 +5,7 @@ use crate::error::{Error, Result};
 use indexmap::IndexMap;
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 /// The variables available to an expression.
@@ -36,6 +37,29 @@ impl Key {
                 )));
             }
         })
+    }
+
+    /// The key an `int` or a `string` names, with no conversion: `'12'` stays
+    /// the string key `"12"` (the [`Dialect::Strict`](crate::Dialect::Strict)
+    /// rule, where [`from_value`](Self::from_value) would make it `12`).
+    /// Any other kind is a `TypeError`.
+    ///
+    /// ```
+    /// use expression_language::{Key, Value};
+    ///
+    /// assert_eq!(Key::strict_from_value(&Value::from("12")).unwrap(), Key::Str("12".into()));
+    /// assert_eq!(Key::strict_from_value(&Value::Int(12)).unwrap(), Key::Int(12));
+    /// assert!(Key::strict_from_value(&Value::Float(1.0)).is_err());
+    /// ```
+    pub fn strict_from_value(value: &Value) -> Result<Key> {
+        match value {
+            Value::Int(i) => Ok(Key::Int(*i)),
+            Value::String(s) => Ok(Key::Str(s.clone())),
+            other => Err(Error::Type(format!(
+                "Cannot access offset of type {} on array",
+                other.type_name()
+            ))),
+        }
     }
 
     #[allow(clippy::should_implement_trait)]
@@ -103,10 +127,61 @@ pub(crate) fn float_to_int(f: f64) -> i64 {
 }
 
 /// An ordered map with PHP array semantics (list or hash).
-#[derive(Clone, Debug, Default)]
+///
+/// An `Array` is a value, like a PHP array: changing one never changes
+/// another. Internally the storage is shared and copied on write, so
+/// **cloning an `Array` is O(1)** (a reference count) whatever its size, and
+/// the evaluator reads variables, passes them to functions and compares them
+/// without copying their elements. The first mutation of a shared array
+/// copies its storage once.
+#[derive(Clone, Default)]
 pub struct Array {
-    map: IndexMap<Key, Value>,
+    storage: Arc<Storage>,
     next_free: i64,
+}
+
+/// What the clones of an array share.
+struct Storage {
+    map: IndexMap<Key, Value>,
+    /// [`Value::approx_size`] of the array, once measured (`UNMEASURED` until
+    /// then). Mutating the array resets it; the elements cannot change in
+    /// place, only be replaced through the array.
+    size: AtomicUsize,
+}
+
+const UNMEASURED: usize = usize::MAX;
+
+impl Default for Storage {
+    fn default() -> Self {
+        Storage::new(IndexMap::new())
+    }
+}
+
+impl Storage {
+    fn new(map: IndexMap<Key, Value>) -> Self {
+        Storage {
+            map,
+            size: AtomicUsize::new(UNMEASURED),
+        }
+    }
+}
+
+impl Clone for Storage {
+    fn clone(&self) -> Self {
+        Storage {
+            map: self.map.clone(),
+            size: AtomicUsize::new(self.size.load(Ordering::Relaxed)),
+        }
+    }
+}
+
+impl fmt::Debug for Array {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Array")
+            .field("map", &self.storage.map)
+            .field("next_free", &self.next_free)
+            .finish()
+    }
 }
 
 impl Array {
@@ -114,10 +189,18 @@ impl Array {
         Self::default()
     }
 
+    /// The map, to be changed: copies the storage first when it is shared,
+    /// and forgets the size measured.
+    fn map_mut(&mut self) -> &mut IndexMap<Key, Value> {
+        let storage = Arc::make_mut(&mut self.storage);
+        *storage.size.get_mut() = UNMEASURED;
+        &mut storage.map
+    }
+
     /// Appends a value with the next free integer key (`$a[] = $v`).
     pub fn push(&mut self, value: Value) {
         let key = self.next_free;
-        self.map.insert(Key::Int(key), value);
+        self.map_mut().insert(Key::Int(key), value);
         self.next_free = key.saturating_add(1);
     }
 
@@ -128,36 +211,37 @@ impl Array {
                 self.next_free = i.saturating_add(1);
             }
         }
-        self.map.insert(key, value);
+        self.map_mut().insert(key, value);
     }
 
     pub fn get(&self, key: &Key) -> Option<&Value> {
-        self.map.get(key)
+        self.storage.map.get(key)
     }
 
     pub fn len(&self) -> usize {
-        self.map.len()
+        self.storage.map.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.map.is_empty()
+        self.storage.map.is_empty()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&Key, &Value)> {
-        self.map.iter()
+        self.storage.map.iter()
     }
 
     pub fn values(&self) -> impl Iterator<Item = &Value> {
-        self.map.values()
+        self.storage.map.values()
     }
 
     pub fn keys(&self) -> impl Iterator<Item = &Key> {
-        self.map.keys()
+        self.storage.map.keys()
     }
 
     /// True when keys are exactly `0, 1, 2...` in order (i.e. not a "hash").
     pub fn is_list(&self) -> bool {
-        self.map
+        self.storage
+            .map
             .keys()
             .enumerate()
             .all(|(i, k)| *k == Key::Int(i as i64))
@@ -165,11 +249,68 @@ impl Array {
 
     /// Builds a list.
     pub fn from_list<I: IntoIterator<Item = Value>>(items: I) -> Self {
-        let mut a = Array::new();
+        let mut builder = ArrayBuilder::new();
         for v in items {
-            a.push(v);
+            builder.push(v);
         }
-        a
+        builder.build()
+    }
+
+    /// The size [`Value::approx_size`] measured for this array, if it did and
+    /// nothing changed since.
+    pub(crate) fn measured_size(&self) -> Option<usize> {
+        match self.storage.size.load(Ordering::Relaxed) {
+            UNMEASURED => None,
+            size => Some(size),
+        }
+    }
+
+    /// Remembers the size of this array, as [`measured_size`](Self::measured_size).
+    pub(crate) fn remember_size(&self, size: usize) {
+        self.storage.size.store(size, Ordering::Relaxed);
+    }
+}
+
+/// Builds an [`Array`] without paying for the copy-on-write check at every
+/// element: the storage is not shared until it is built.
+#[derive(Default)]
+pub(crate) struct ArrayBuilder {
+    map: IndexMap<Key, Value>,
+    next_free: i64,
+}
+
+impl ArrayBuilder {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn with_capacity(capacity: usize) -> Self {
+        ArrayBuilder {
+            map: IndexMap::with_capacity(capacity),
+            next_free: 0,
+        }
+    }
+
+    pub(crate) fn push(&mut self, value: Value) {
+        let key = self.next_free;
+        self.map.insert(Key::Int(key), value);
+        self.next_free = key.saturating_add(1);
+    }
+
+    pub(crate) fn insert(&mut self, key: Key, value: Value) {
+        if let Key::Int(i) = key {
+            if i >= self.next_free {
+                self.next_free = i.saturating_add(1);
+            }
+        }
+        self.map.insert(key, value);
+    }
+
+    pub(crate) fn build(self) -> Array {
+        Array {
+            storage: Arc::new(Storage::new(self.map)),
+            next_free: self.next_free,
+        }
     }
 }
 
@@ -181,11 +322,11 @@ impl FromIterator<Value> for Array {
 
 impl FromIterator<(Key, Value)> for Array {
     fn from_iter<T: IntoIterator<Item = (Key, Value)>>(iter: T) -> Self {
-        let mut a = Array::new();
+        let mut builder = ArrayBuilder::new();
         for (k, v) in iter {
-            a.insert(k, v);
+            builder.insert(k, v);
         }
-        a
+        builder.build()
     }
 }
 

@@ -1,6 +1,12 @@
-#![allow(clippy::approx_constant)]
 //! Port of Symfony's `LexerTest` (plus `Token` / `TokenStream` behaviour and
 //! a few cross-checks from the TypeScript port).
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 
 use expression_language::{Error, Lexer, Token, TokenStream, TokenType, TokenValue};
 use std::time::Instant;

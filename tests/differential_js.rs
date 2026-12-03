@@ -8,6 +8,13 @@
 //!   integral and within +-2^53, as `Float` otherwise.
 //! * arrays and objects are only equal to themselves in JS. The fixture gives
 //!   each side a fresh value, so those comparisons are always `false`.
+#![allow(
+    clippy::excessive_precision,
+    clippy::type_complexity,
+    clippy::needless_borrows_for_generic_args,
+    clippy::cloned_ref_to_slice_refs,
+    clippy::approx_constant
+)]
 
 use expression_language::*;
 use serde_json::Value as J;
@@ -65,8 +72,16 @@ fn js_operators_match_node() {
         "{}/tests/fixtures/js_ops.expected.json",
         env!("CARGO_MANIFEST_DIR")
     );
-    // the fixture is not shipped in the published crate: skip when absent
+    // The fixture is not shipped in the published crate, so a standalone
+    // `cargo test` of the package skips this test. CI sets
+    // EXPRESSION_LANGUAGE_REQUIRE_FIXTURES=1, which turns a missing fixture
+    // into a failure.
     let Ok(text) = std::fs::read_to_string(&path) else {
+        let required = std::env::var("EXPRESSION_LANGUAGE_REQUIRE_FIXTURES")
+            .is_ok_and(|v| !v.is_empty() && v != "0");
+        if required {
+            panic!("fixture {path} is missing; run tools/regen-fixtures.sh");
+        }
         eprintln!("skipping: {path} not found (run `node tools/js-oracle/gen.js`)");
         return;
     };

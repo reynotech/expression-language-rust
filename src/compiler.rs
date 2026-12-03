@@ -12,6 +12,11 @@ use crate::ops::float_repr;
 use crate::pcre;
 use crate::value::{Key, Value};
 
+/// The error of `compile()` in the Strict dialect.
+pub(crate) fn strict_compile_error() -> Error {
+    Error::Logic("The Strict dialect does not support compile().".into())
+}
+
 const GET_ATTR_CLASS: &str = "\\Symfony\\Component\\ExpressionLanguage\\Node\\GetAttrNode";
 
 /// Accumulates generated source.
@@ -49,8 +54,12 @@ impl<'a> Compiler<'a> {
         self
     }
 
-    /// Compiles a node into the current source.
+    /// Compiles a node into the current source. The Strict dialect has no
+    /// compiled form: it is an [`Error::Logic`].
     pub fn compile(&mut self, node: &Node) -> Result<&mut Self> {
+        if self.functions.dialect() == Dialect::Strict {
+            return Err(strict_compile_error());
+        }
         compile_node(node, self)?;
         Ok(self)
     }
@@ -231,8 +240,8 @@ fn compile_node(node: &Node, c: &mut Compiler<'_>) -> Result<()> {
             for a in arguments {
                 args.push(c.subcompile(a)?);
             }
-            let compiler = c.get_function(name)?.compiler().clone();
-            c.raw(&compiler(&args));
+            let source = c.get_function(name)?.try_compile(&args)?;
+            c.raw(&source);
         }
         Node::GetAttr(g) => {
             let null_safe =
@@ -399,8 +408,7 @@ fn compile_node_js(node: &Node, c: &mut Compiler<'_>) -> Result<()> {
             for a in arguments {
                 args.push(c.subcompile(a)?);
             }
-            let compiler = c.get_function(name)?.compiler().clone();
-            let source = compiler(&args);
+            let source = c.get_function(name)?.try_compile(&args)?;
             // `ExpressionFunction::simple` builds the PHP call `\name(args)`;
             // in JavaScript it is the plain `name(args)`
             match source.strip_prefix('\\') {
@@ -546,10 +554,20 @@ fn compile_binary(op: &str, left: &Node, right: &Node, c: &mut Compiler<'_>) -> 
 
 /// `preg_match` that reports invalid patterns as Symfony's `SyntaxError`.
 pub(crate) fn matches_checked(regexp: &str, subject: &str) -> Result<bool> {
-    pcre::preg_match(regexp, subject).map_err(|warning| {
-        Error::syntax_simple(format!(
+    matches_checked_with(regexp, subject, &pcre::RegexLimits::DEFAULT)
+}
+
+/// [`matches_checked`] under regular expression limits.
+pub(crate) fn matches_checked_with(
+    regexp: &str,
+    subject: &str,
+    limits: &pcre::RegexLimits,
+) -> Result<bool> {
+    pcre::preg_match_with(regexp, subject, limits).map_err(|e| match e {
+        pcre::PregError::Limit(error) => error,
+        pcre::PregError::Warning(warning) => Error::syntax_simple(format!(
             "Regexp \"{}\" passed to \"matches\" is not valid{}",
             regexp, warning
-        ))
+        )),
     })
 }

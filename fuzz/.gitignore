@@ -1,0 +1,5 @@
+target/
+artifacts/
+coverage/
+# the seeds are generated (tools/make-fuzz-corpus.py); the rest is what libFuzzer adds
+corpus/
