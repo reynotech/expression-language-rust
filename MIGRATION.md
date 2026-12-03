@@ -183,7 +183,7 @@ assert_eq!(
 
 Breaking changes are listed in [`CHANGELOG.md`](CHANGELOG.md); the policy is in [`STABILITY.md`](STABILITY.md).
 
-### 0.1.0 to 0.2.0 (unreleased)
+### 0.1.0 to 0.2.0
 
 Evaluation without limits or a policy, and the existing constructors, keep behaving as in 0.1.0 for the `Php` and
 `Js` dialects, apart from the fixes listed in the changelog. Check the following.

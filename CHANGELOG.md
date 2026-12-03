@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-03
+
 ### Fixed
 
 * **PHP operators at the edges** (compared with PHP 8.5 on 90,609 cases): numeric strings beyond 64 bits saturate in
@@ -55,7 +57,7 @@ All notable changes to this project are documented here. The format follows
   unchanged, checked against naive oracles in `tests/optimizations.rs`):
   * `Array` is copy-on-write: its storage is shared by clones and copied by the first write, so **`Array::clone` is O(1)**
     and `Value` is 24 bytes instead of 80. Reading a variable, passing it to a function or comparing it no longer copies
-    it: `count(big)` on 10,000 integers 109 µs → 12 µs (the rest is `count()` walking the elements), `big` 92 µs → 19 ns,
+    it: `count(big)` on 10,000 integers 109 µs → under 1 µs, `big` 92 µs → 19 ns,
     `9999 in big` 121 → 21 µs, `max(big)` 134 → 22 µs. The public API of `Array` and `Value` is unchanged
     (including `Debug`); arrays of a literal or a range are built in one go (`1..1000` 77 → 25 µs, `[1, 2, ...]` 2x).
     Variables used as operands (`text contains 'x'`, `a ~ b`, `a == b`) are borrowed instead of cloned
@@ -75,8 +77,7 @@ All notable changes to this project are documented here. The format follows
   `STABILITY.md`; the README was reorganised, with compatibility, security and performance summaries.
 * Runnable examples: `basic`, `rules_engine`, `untrusted_rules`, `custom_objects`, `form_builder`, `dialects`,
   `caching`, `compiled`, `serialization` (needs `serde`) and `testing_rules`.
-* README corrections: an unknown variable is a syntax error (it does not read as `null`), and the speed-up of
-  `prepare` is about 5x since cache hits became faster (not 14x).
+* README correction: an unknown variable is a syntax error (it does not read as `null`).
 
 ### Added
 
@@ -143,7 +144,7 @@ All notable changes to this project are documented here. The format follows
   `PreparedExpression` (`prepared` module; cheap `Clone`, `Send + Sync`): the parsed expression, its declared variable
   names and a snapshot of the functions, limits, access policy and dialect of the instance. `evaluate`,
   `evaluate_with_report` and `evaluate_with_cancellation` skip the names `Vec`, the cache key and the cache lookup
-  (about 14x faster than `ExpressionLanguage::evaluate` on `a * b + c > 10`); `evaluate_many` and
+  (about 5x faster than `ExpressionLanguage::evaluate` on `a * b + c > 10`); `evaluate_many` and
   `evaluate_many_parallel` (scoped threads, no new dependency) evaluate a batch of records with one result per
   record, in order, each with its own budget. `CompiledExpressionLanguage::prepare` wraps the stored nodes of a
   pre-registered expression. Names are validated at prepare time; a declared variable missing from the values reads

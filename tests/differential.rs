@@ -88,8 +88,8 @@ fn show(v: &Value) -> String {
 fn run(file: &str) -> (usize, Vec<String>) {
     let path = format!("{}/tests/fixtures/{}", env!("CARGO_MANIFEST_DIR"), file);
     // The fixtures are not shipped in the published crate, so a standalone
-    // `cargo test` of the package skips these tests. CI sets
-    // EXPRESSION_LANGUAGE_REQUIRE_FIXTURES=1, which turns a missing fixture
+    // `cargo test` of the package skips these tests. Setting
+    // EXPRESSION_LANGUAGE_REQUIRE_FIXTURES=1 turns a missing fixture
     // into a failure.
     let Ok(text) = std::fs::read_to_string(&path) else {
         if require_fixtures() {

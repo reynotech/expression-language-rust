@@ -15,7 +15,7 @@ Only tests that cannot be expressed in Rust are `#[ignore]`d, each with a `TS-on
 | Runs the compiled JavaScript with `new Function(...)` | 9 |
 | `ConstantNode(undefined)` (Rust has no `undefined`, only `Value::Null`) | 4 |
 | `ArgumentsNode` / `toArray()` / `toBeInstanceOf` (no such Rust types) | 7 |
-| JS globals, `Proxy`, prototype patching, throwing getters, private members (`fromJs`, `getLexer()`, `FUNCTIONS`, …) | ~10 |
+| JS globals, `Proxy`, prototype patching, throwing getters, private members (`fromJs`, `getLexer()`, `FUNCTIONS`, …) | 23 |
 | Internal flags (`is_short_circuited`) | 1 |
 | Inconsistent TS tests (`ts-test-bug`): the TS test never exercises what it claims | 2 |
 

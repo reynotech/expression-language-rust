@@ -3,7 +3,7 @@
 Based on the findings in [`AUDIT.md`](AUDIT.md). Items are ordered by evidence, not by how attractive they are.
 Nothing below is released until it has tests, documentation and (when it touches behaviour) a differential check.
 
-## P0 — foundations (in progress)
+## P0 — foundations (done)
 
 | Item | State |
 |---|---|
@@ -11,11 +11,11 @@ Nothing below is released until it has tests, documentation and (when it touches
 | Hosted CI | removed for now; the checks in `CONTRIBUTING.md` are run by hand |
 | Differential fixtures: reproducible (`tools/regen-fixtures.sh [--check]`), missing fixtures can be made to fail | ✅ |
 | Cache isolation (dialect, registry, flags, names) | ✅ `tests/cache_isolation.rs` |
-| Execution limits, deterministic budget, cancellation, access policy | 🚧 |
-| Remove global side effects (panic hook), `Error` `#[non_exhaustive]`, `forbid(unsafe_code)` | 🚧 |
+| Execution limits, deterministic budget, cancellation, access policy | ✅ |
+| Remove global side effects (panic hook), `Error` `#[non_exhaustive]`, `forbid(unsafe_code)` | ✅ |
 | Injectable clock (WASM-safe) | ✅ |
 
-## P1 — measure, then build on the base
+## P1 — measure, then build on the base (done)
 
 - **Benchmarks** (Criterion): lexer throughput, cold/cached parse, evaluation, property access, custom functions,
   contention, memory. Compare with Symfony and the TypeScript port where methodologically valid. Record hardware

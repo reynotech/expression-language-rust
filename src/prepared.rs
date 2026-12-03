@@ -3,7 +3,7 @@
 //! [`ExpressionLanguage::evaluate`] is convenient but does work on every call
 //! that has nothing to do with the expression itself: it builds the list of
 //! variable names from the values, builds the cache key (the source, the
-//! sorted names, the namespace, percent-encoded) and looks the parsed
+//! sorted names and the namespace) and looks the parsed
 //! expression up in the cache. When the same expression runs against many
 //! records, [`ExpressionLanguage::prepare`] does all of that once:
 //!

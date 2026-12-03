@@ -7,7 +7,7 @@
 #
 # usage: tools/regen-fixtures.sh [--check]
 #   --check   regenerate into a temporary directory and fail if the committed
-#             fixtures differ (used by CI to prove reproducibility)
+#             fixtures differ (proves reproducibility)
 #
 # Environment:
 #   PHP=php            PHP >= 8.3 binary (fixtures were generated with 8.5)

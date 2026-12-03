@@ -3,7 +3,7 @@
 Runnable version: [`examples/serialization.rs`](../examples/serialization.rs).
 
 ```toml
-expression-language = { version = "0.1", features = ["serde"] }
+expression-language = { version = "0.2", features = ["serde"] }
 ```
 
 The feature makes `Node` (and the values in it), `Analysis`, `Diagnostic`, `Schema`, `Type` and

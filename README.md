@@ -18,8 +18,8 @@ assignments or access to a standard library beyond the functions you register. A
 semantics* of the same kind of expression. `compile()` translates an expression into **source code for another
 runtime**; Rust never executes that output.
 
-> Status: pre-1.0. This README describes the development tree; [`CHANGELOG.md`](CHANGELOG.md) lists under
-> "Unreleased" what is newer than the latest release, and [`STABILITY.md`](STABILITY.md) what may change.
+> Status: pre-1.0. [`CHANGELOG.md`](CHANGELOG.md) lists what each release changed and
+> [`STABILITY.md`](STABILITY.md) what may change in later ones.
 
 ## Contents
 
@@ -31,9 +31,9 @@ runtime**; Rust never executes that output.
 
 ```toml
 [dependencies]
-expression-language = "0.1"
+expression-language = "0.2"
 # JSON serialization of parsed expressions, analyses, schemas and diagnostics:
-# expression-language = { version = "0.1", features = ["serde"] }
+# expression-language = { version = "0.2", features = ["serde"] }
 ```
 
 Minimum supported Rust version: **1.85**. The crate forbids `unsafe`, has two runtime dependencies (`indexmap`,
@@ -444,8 +444,8 @@ Different:
   of a non-object is an error in all three.
 * `DateProvider` has no time-zone database: `UTC`, offsets and abbreviations work; `strtotime` returns `false` for
   names such as `Europe/Paris`.
-* Debug builds use much more stack than release builds near the 256-level nesting limit
-  ([`AUDIT.md`](AUDIT.md), M3).
+* Evaluating very deep trees takes much more stack in debug builds than in release: up to about 1.5 MiB at the
+  256-level nesting limit, against 180 KiB ([`AUDIT.md`](AUDIT.md), M3).
 
 ## Security
 

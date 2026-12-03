@@ -502,12 +502,9 @@ fn lint_data_provider() {
     }
 }
 
-/// NOTE (src/ finding): in a debug build, the default 2 MiB test-thread stack
-/// overflows (process abort) while the parser rejects `{a:` repeated 300
-/// times, because every nesting level costs several KiB of stack through
-/// parse_expression -> get_primary -> parse_primary_expression ->
-/// parse_hash_expression. Deep-nesting tests therefore run on a bigger stack
-/// so that one overflow does not kill the whole test binary.
+/// Deep-nesting tests run on a bigger stack, so that a regression in the
+/// parser's stack use (see `tests/stack_budget.rs`) fails here instead of
+/// killing the whole test binary.
 fn with_big_stack<F: FnOnce() + Send + 'static>(f: F) {
     std::thread::Builder::new()
         .stack_size(64 * 1024 * 1024)

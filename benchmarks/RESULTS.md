@@ -666,6 +666,8 @@ walks every element of the array even when `count()` is not recursive. `if !recu
 `count(big)` O(1); `max(big)` and `x in big` are legitimately O(n). That file belongs to another change in flight, so it
 was left alone.
 
+**Since then** that line was added: a non-recursive `count()` returns the length, and `count(big)` takes under 1 µs.
+
 Strings (a 64 KiB text):
 
 | benchmark | before | after | factor |

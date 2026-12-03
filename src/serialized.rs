@@ -6,7 +6,7 @@
 //! `serde_json`, available behind the default-off cargo feature `serde`:
 //!
 //! ```toml
-//! expression-language = { version = "0.1", features = ["serde"] }
+//! expression-language = { version = "0.2", features = ["serde"] }
 //! ```
 //!
 //! With the feature enabled, [`Node`] (and everything it contains: constants,

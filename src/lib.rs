@@ -99,3 +99,35 @@ pub use visitor::{Flow, NodeContext, Visitor};
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 pub struct ReadmeDoctests;
+
+// Compiles and runs the Rust code of the README and the guides.
+#[cfg(doctest)]
+mod guides {
+    #[doc = include_str!("../README.md")]
+    struct Readme;
+    #[doc = include_str!("../MIGRATION.md")]
+    struct Migration;
+    #[doc = include_str!("../docs/guide-analysis.md")]
+    struct GuideAnalysis;
+    #[doc = include_str!("../docs/guide-caching.md")]
+    struct GuideCaching;
+    #[doc = include_str!("../docs/guide-compiled.md")]
+    struct GuideCompiled;
+    #[doc = include_str!("../docs/guide-dialects.md")]
+    struct GuideDialects;
+    #[doc = include_str!("../docs/guide-functions.md")]
+    struct GuideFunctions;
+    #[doc = include_str!("../docs/guide-objects.md")]
+    struct GuideObjects;
+    #[doc = include_str!("../docs/guide-prepared.md")]
+    struct GuidePrepared;
+    #[cfg(feature = "serde")]
+    #[doc = include_str!("../docs/guide-serialization.md")]
+    struct GuideSerialization;
+    #[doc = include_str!("../docs/guide-testing.md")]
+    struct GuideTesting;
+    #[doc = include_str!("../docs/guide-untrusted-rules.md")]
+    struct GuideUntrustedRules;
+    #[doc = include_str!("../docs/guide-validation.md")]
+    struct GuideValidation;
+}

@@ -73,8 +73,8 @@ fn js_operators_match_node() {
         env!("CARGO_MANIFEST_DIR")
     );
     // The fixture is not shipped in the published crate, so a standalone
-    // `cargo test` of the package skips this test. CI sets
-    // EXPRESSION_LANGUAGE_REQUIRE_FIXTURES=1, which turns a missing fixture
+    // `cargo test` of the package skips this test. Setting
+    // EXPRESSION_LANGUAGE_REQUIRE_FIXTURES=1 turns a missing fixture
     // into a failure.
     let Ok(text) = std::fs::read_to_string(&path) else {
         let required = std::env::var("EXPRESSION_LANGUAGE_REQUIRE_FIXTURES")

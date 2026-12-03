@@ -784,7 +784,7 @@ Guidance for whoever implements this; none of it is a requirement beyond the beh
    `fn eval_binary_strict(op, l, r, ctx)` / `eval_unary_strict`. In `evaluate.rs`, dispatch once at the top of
    `eval_node`/`evaluate_binary`/`evaluate_link` (`if ctx.functions.dialect() == Dialect::Strict { return strict::... }`). The
    existing differential suites (`tests/differential*.rs`, `tests/ts_*.rs`, the three fixtures) then stay byte-identical, which
-   is the proof that `Php` and `Js` did not change; CI MUST run them unchanged (`tools/regen-fixtures.sh --check`).
+   is the proof that `Php` and `Js` did not change; they MUST pass unchanged (`tools/regen-fixtures.sh --check`).
 3. **Lexer/parser:** reuse the `Php` lexer for `Dialect::Strict` (`Lexer::with_dialect(Strict)` behaves as `Php`). The S5.x checks live
    in the parser (the `?` handling in `parse_conditional_expression`, the number token in `parse_primary_expression`/unary).
    The out-of-range integer needs the lexer to keep the literal text: today `parse_number` turns it into a `Float`; Strict

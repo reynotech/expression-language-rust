@@ -4,8 +4,8 @@
 //! agreement with `Php` where `Php` does not coerce).
 //!
 //! The vector file is not shipped in the published crate, so a standalone
-//! `cargo test` of the package skips the vector tests. CI sets
-//! `EXPRESSION_LANGUAGE_REQUIRE_FIXTURES=1`, which turns a missing file into a
+//! `cargo test` of the package skips the vector tests. Setting
+//! `EXPRESSION_LANGUAGE_REQUIRE_FIXTURES=1` turns a missing file into a
 //! failure.
 #![allow(
     clippy::excessive_precision,
