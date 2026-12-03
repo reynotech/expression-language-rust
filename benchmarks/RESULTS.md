@@ -33,6 +33,7 @@ Re-run on a quiet machine before quoting absolute figures.
   `node` = `Node::evaluate` (default budget), `nodes` = `ExpressionLanguage::evaluate_nodes` (budget from the instance limits),
   `parsed` = `evaluate(&ParsedExpression)` (builds the names `Vec`, skips the cache key), `str` = `evaluate(&str)` (the end-to-end path).
 * `parser/key_breakdown` replicates, with the public API, exactly the steps `ExpressionLanguage::parse` runs before a cache hit returns (and asserts that the replicated key equals the real one).
+  The `rawurlencode` column of table T4 is from before that step was removed from the cache-hit path; the group no longer measures it.
 * Allocations: `benches/allocations.rs`, a counting `#[global_allocator]`, averaged over 1000 calls after a warm-up call.
 * PHP/Node: median of nine samples of about 60 ms each, `hrtime`; Symfony's `symfony/cache` ArrayAdapter is replaced by an in-memory PSR-6 pool (not shipped with the checkout).
   Symfony additionally keeps its own `parsedExpressions` array in front of the pool, and does **not** `rawurlencode` on that fast path.

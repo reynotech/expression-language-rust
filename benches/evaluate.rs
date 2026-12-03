@@ -6,7 +6,7 @@
 //! * `nodes`     : `ExpressionLanguage::evaluate_nodes` (budget from the instance limits)
 //! * `parsed`    : `evaluate(&ParsedExpression)`, which skips the cache key but still
 //!   builds the names `Vec`
-//! * `str`       : `evaluate(&str)`, the end-to-end path (names, key, rawurlencode, cache hit)
+//! * `str`       : `evaluate(&str)`, the end-to-end path (names, key, cache hit)
 
 mod common;
 

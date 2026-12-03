@@ -167,20 +167,15 @@ fn key_breakdown(c: &mut Criterion) {
                 format!("{}|{}", namespace, key)
             })
         });
-        // 4. `rawurlencode` of the whole key
-        let raw = format!("{}|{}//{}", namespace, case.expr, {
+        // 4. the cache lookup itself (`Mutex<ArrayCache>::get`: lock, `key.to_owned()`, hash, LRU promotion, clone)
+        let key = format!("{}|{}//{}", namespace, case.expr, {
             let mut n: Vec<&str> = names.iter().map(|n| n.name.as_str()).collect();
             n.sort();
             n.join("|")
         });
-        group.bench_function(format!("{id}/4_rawurlencode"), |b| {
-            b.iter(|| expression_language::cache::rawurlencode(black_box(&raw)))
-        });
-        // 5. the cache lookup itself (`Mutex<ArrayCache>::get`: lock, `key.to_owned()`, hash, LRU `move_index`, clone)
-        let key = expression_language::cache::rawurlencode(&raw);
         let hit = el.cache().get(&key).is_some();
         assert!(hit, "{id}: replicated key does not match the real one");
-        group.bench_function(format!("{id}/5_cache_get"), |b| {
+        group.bench_function(format!("{id}/4_cache_get"), |b| {
             b.iter(|| el.cache().get(black_box(&key)).unwrap())
         });
     }

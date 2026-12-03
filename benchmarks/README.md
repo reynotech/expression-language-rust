@@ -27,7 +27,8 @@ cargo bench                          # everything (about 15 minutes)
 cargo bench --bench evaluate         # one target
 cargo bench --bench evaluate -- 'evaluate/layers/php/rule_complex'   # one benchmark (regex filter)
 cargo bench --bench allocations      # allocation table (a few seconds)
-cargo bench --no-run --all-features  # only build them (what CI does)
+cargo bench --no-run --all-features  # only build them
+cargo bench --all-features --benches -- --test  # run each once, without measuring (what CI does)
 ```
 
 Criterion is configured for short but stable runs (0.5 s warm-up, 1.5 s measurement, 50 samples,
