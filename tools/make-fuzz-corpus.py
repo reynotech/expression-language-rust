@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the seed corpus of the cargo-fuzz targets (fuzz/corpus/<target>/seed-*).
+"""Builds the seed corpus of the cargo-fuzz targets (fuzz/corpus/<target>/seed-*, not committed).
 
 Seeds are expressions harvested from
 
@@ -15,8 +15,8 @@ takes JSON trees, which `fuzz/examples/make_serialized_seeds.rs` writes (use --s
     python3 tools/make-fuzz-corpus.py --serialized   # also writes serialized trees (runs cargo)
     python3 tools/make-fuzz-corpus.py --stats        # only counts
 
-Seeds are named after a hash of their content, so rerunning is idempotent. Files libFuzzer adds to the
-corpus while running are not seeds (they are git-ignored); minimise the corpus with `cargo fuzz cmin`.
+Seeds are named after a hash of their content and chosen deterministically, so rerunning is idempotent.
+The whole corpus is git-ignored; minimise what libFuzzer adds with `cargo fuzz cmin`.
 """
 
 from __future__ import annotations
@@ -125,7 +125,11 @@ def main() -> int:
     seeds = {}
     # fixtures first (they are real expressions), then the test literals, shortest first: short seeds
     # mutate better and a handful of long ones is enough
-    for source in (sorted(set(from_fixtures()), key=len), sorted(set(from_tests()), key=len)):
+    # ties are broken by the text itself: the same sources always give the same seeds
+    def shortest_first(s):
+        return (len(s), s)
+
+    for source in (sorted(set(from_fixtures()), key=shortest_first), sorted(set(from_tests()), key=shortest_first)):
         for s in source:
             if plausible(s) and len(seeds) < args.max:
                 seeds[hashlib.sha1(s.encode("utf-8", "surrogatepass")).hexdigest()[:16]] = s

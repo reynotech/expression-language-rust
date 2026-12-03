@@ -17,6 +17,7 @@ on:
   pull_request:
     paths:
       - "fuzz/**"
+      - "tools/make-fuzz-corpus.py"
       - ".github/workflows/fuzz.yml"
 
 permissions:
@@ -48,13 +49,16 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-fuzz
-      # the corpus libFuzzer grew in earlier runs, on top of the committed seeds
+      # the corpus libFuzzer grew in earlier runs
       - name: restore the corpus
         uses: actions/cache@v4
         with:
           path: fuzz/corpus/${{ matrix.target }}
           key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
           restore-keys: fuzz-corpus-${{ matrix.target }}-
+      # the seeds are not committed; the serialized target also needs JSON trees
+      - name: generate the seeds
+        run: python3 tools/make-fuzz-corpus.py ${{ matrix.target == 'serialized' && '--serialized' || '' }}
       - name: fuzz
         run: >
           cargo fuzz run --target x86_64-unknown-linux-gnu ${{ matrix.target }} --

@@ -1,1 +1,0 @@
-{"Binary":{"operator":"contains","left":{"Constant":{"value":{"String":"abc"},"is_identifier":false,"is_null_safe":false}},"right":{"Constant":{"value":{"String":"b"},"is_identifier":false,"is_null_safe":false}}}}

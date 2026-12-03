@@ -51,19 +51,25 @@ whole input as a payload, and, when it also parses as an expression, as that exp
 
 ## The corpus
 
-`fuzz/corpus/<target>/seed-*` is the committed seed corpus: about a thousand expressions taken from the syntax
-fixtures (`tests/fixtures/syntax.expected.json`, checked against real Symfony) and from the string literals of the
-Rust ports of the Symfony PHP tests and of the TypeScript tests (`tests/*.rs`), plus a few dozen serialized trees
-for `serialized` (`seed-json-*`). Files that libFuzzer adds while running are git-ignored.
+The corpus is not committed. Generate its seeds before the first run:
 
 ```sh
-python3 tools/make-fuzz-corpus.py              # rebuild the seed-* files (idempotent, content-addressed names)
+python3 tools/make-fuzz-corpus.py --serialized
+```
+
+The seeds (`fuzz/corpus/<target>/seed-*`) are about a thousand expressions taken from the syntax
+fixtures (`tests/fixtures/syntax.expected.json`, checked against real Symfony) and from the string literals of the
+Rust ports of the Symfony PHP tests and of the TypeScript tests (`tests/*.rs`), plus a few dozen serialized trees
+for `serialized` (`seed-json-*`). The same sources always give the same seeds. CI generates them on every run.
+
+```sh
+python3 tools/make-fuzz-corpus.py              # rebuild the seed-* files (content-addressed names)
 python3 tools/make-fuzz-corpus.py --serialized # also regenerate the serialized trees (runs cargo)
 python3 tools/make-fuzz-corpus.py --stats      # count only
 ```
 
-To add seeds by hand, drop a file named `seed-<anything>` into `fuzz/corpus/<target>/` (it is a UTF-8
-expression, optionally followed by `0xFF` and variable bytes) and commit it. To shrink what a long run
+To add a seed, write the expression in a test under `tests/` (a crash found by a fuzzer deserves a regression
+test anyway). To shrink what a long run
 discovered without losing coverage: `cargo +nightly fuzz cmin <target>`; to see how much of the crate it reaches:
 `cargo +nightly fuzz coverage <target>`.
 

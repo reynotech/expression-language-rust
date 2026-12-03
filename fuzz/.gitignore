@@ -1,6 +1,5 @@
 target/
 artifacts/
 coverage/
-# keep the committed seed corpus, ignore what libFuzzer adds while running
-corpus/*/*
-!corpus/*/seed-*
+# the seeds are generated (tools/make-fuzz-corpus.py); the rest is what libFuzzer adds
+corpus/

@@ -1,1 +1,0 @@
-{"Binary":{"operator":"**","left":{"Unary":{"operator":"-","node":{"Name":"a"}}},"right":{"Constant":{"value":{"Int":2},"is_identifier":false,"is_null_safe":false}}}}
