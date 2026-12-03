@@ -56,5 +56,10 @@ harness = false
 name = "allocations"
 harness = false
 
+# Examples are discovered automatically; this one needs a feature.
+[[example]]
+name = "serialization"
+required-features = ["serde"]
+
 [package.metadata.docs.rs]
 all-features = true

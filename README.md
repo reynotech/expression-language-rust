@@ -1,10 +1,47 @@
 # expression-language
 
+[![crates.io](https://img.shields.io/crates/v/expression-language.svg)](https://crates.io/crates/expression-language)
+[![docs.rs](https://docs.rs/expression-language/badge.svg)](https://docs.rs/expression-language)
+[![CI](https://github.com/reynotech/expression-language-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/reynotech/expression-language-rust/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/reynotech/expression-language-rust/blob/main/LICENSE)
+[![MSRV 1.85](https://img.shields.io/badge/MSRV-1.85-informational.svg)](https://github.com/reynotech/expression-language-rust/blob/main/STABILITY.md#minimum-supported-rust-version)
+
 A Rust port of the [Symfony ExpressionLanguage](https://symfony.com/doc/current/components/expression_language.html)
-component (`symfony/expression-language` 8.2-dev): the same lexer, the same precedence-climbing parser, the same
-node tree, the same error messages and PHP 8 value semantics (`==`, `<=>`, numeric strings, integer overflow to
-float, `TypeError`s…). An opt-in JavaScript dialect follows the
-[typescript-expression-language](https://github.com/andreasnicolaou/typescript-expression-language) port instead.
+component: small, safe-to-embed expressions such as `order.total > 100 and customer.country in ['MX', 'US']`,
+for business rules, filters, computed fields and conditional forms.
+
+The default dialect follows `symfony/expression-language` (8.2-dev): the same lexer, precedence-climbing parser
+and node tree, PHP 8 value semantics and Symfony's error messages, checked against the real component. Opt-in
+dialects follow the TypeScript port (`Js`) or forbid implicit conversions (`Strict`).
+
+**What it is not.** This is an expression language, not a PHP or JavaScript runtime: no statements, loops,
+assignments or access to a standard library beyond the functions you register. A dialect selects the *value
+semantics* of the same kind of expression. `compile()` translates an expression into **source code for another
+runtime**; Rust never executes that output.
+
+> Status: pre-1.0. This README describes the development tree; [`CHANGELOG.md`](CHANGELOG.md) lists under
+> "Unreleased" what is newer than the latest release, and [`STABILITY.md`](STABILITY.md) what may change.
+
+## Contents
+
+[Installation](#installation) · [Quick start](#quick-start) · [Features](#features) · [Usage](#usage) ·
+[Compatibility](#compatibility) · [Security](#security) · [Performance](#performance) ·
+[Documentation](#documentation)
+
+## Installation
+
+```toml
+[dependencies]
+expression-language = "0.1"
+# JSON serialization of parsed expressions, analyses, schemas and diagnostics:
+# expression-language = { version = "0.1", features = ["serde"] }
+```
+
+Minimum supported Rust version: **1.85**. The crate forbids `unsafe`, has two runtime dependencies (`indexmap`,
+`regex`; `serde` and `serde_json` with the `serde` feature) and builds for `wasm32-unknown-unknown` (install a
+clock with `clock::set_time_source`, since that target has none).
+
+## Quick start
 
 ```rust
 use expression_language::{ExpressionLanguage, Value, Values};
@@ -23,25 +60,30 @@ assert_eq!(
 
 ## Features
 
-| Area | Status |
-|---|---|
-| Literals, arrays `[1, 2]`, hashes `{a: 1}`, `/* comments */`, numbers like `1_000` and `1e3` | ✅ |
-| Operators: `+ - * / % ** ~ .. & \| ^ << >> == === != !== < > <= >= and or xor not in "not in" contains "starts with" "ends with" matches ?: ?? ?.` | ✅ |
-| Property, method and `[]` access on your own types (`Object` trait, `DynObject` helper) | ✅ |
-| `evaluate`, `parse`, `lint`, `compile` (PHP source identical to Symfony's) | ✅ |
-| Custom functions (`ExpressionFunction`, `ExpressionFunctionProvider`); built-ins `min`, `max`, `count` | ✅ |
-| `constant()` / `enum()` and `ConstantFunctionProvider` (with a `Constants` registry) | ✅ |
-| Function deprecations (`ExpressionFunction::deprecate`, configurable handler) | ✅ |
-| `prepare()` / `PreparedExpression`: parse once, evaluate many times, `evaluate_many`, `evaluate_many_parallel` | ✅ |
-| Parsed-expression cache (`ExpressionCache`, 1024-entry LRU `ArrayCache`; keys namespaced by dialect and function registry) | ✅ |
-| Execution limits, deterministic budget, cancellation and access policy (`ExecutionLimits`, `AccessPolicy`, `ExpressionLanguage::builder()`) | ✅ |
-| `CompiledExpressionLanguage` (`precompile`, `dump_compiled` → PHP file identical to Symfony's) | ✅ (see notes) |
-| `SerializedParsedExpression` / `ParsedExpression::serialize` | ✅ behind the `serde` feature |
-| Optional providers: `MathProvider`, `StringProvider`, `ArrayProvider`, `DateProvider` | ✅ |
-| `Dialect::Js`: JavaScript semantics and JavaScript `compile()` output | ✅ |
-| `Dialect::Strict`: no implicit conversions, checked integer arithmetic, explicit absence, no `compile()` (see "Strict dialect") | ✅ |
-| Static analysis (`analyze`: variables, property paths, calls, definite vs potential dependencies, source spans), `Visitor`, `Node::map` | ✅ |
-| Schema-aware validation (`validate(expr, &Schema)`: typos, arity, argument and operator types, `null` accesses, structured diagnostics with spans), function metadata | ✅ |
+| Capability | `Php` (default) | `Js` | `Strict` |
+|---|:-:|:-:|:-:|
+| `evaluate`, `parse`, `lint` | yes | yes | yes |
+| Value semantics | PHP 8 | JavaScript (as the TS port) | no implicit conversions |
+| `compile()` | PHP source | TS-port format | no |
+| Custom functions, providers, `Object` types | yes | yes | yes |
+| Built-in `constant()` / `enum()` (deprecated) | yes | yes | no |
+| Other built-ins | `min max count` | `min max count now isset` | `min max count len str int float intdiv floor ceil round` |
+| `prepare`, `evaluate_many`, `evaluate_many_parallel` | yes | yes | yes |
+| Parsed-expression cache (namespaced, replaceable) | yes | yes | yes |
+| Execution limits, cancellation, access policy | yes | yes | yes |
+| `analyze`, `Visitor`, source spans (experimental) | yes | yes | yes |
+| Schema validation and diagnostics (experimental) | yes | yes | yes |
+| `CompiledExpressionLanguage` | yes | yes (emits PHP) | evaluates, never precompiles |
+| Serialization of parsed trees (`serde` feature) | yes | yes | yes |
+
+Optional function providers (not registered by default): `MathProvider`, `StringProvider`, `ArrayProvider`,
+`DateProvider`, and `ConstantFunctionProvider` for an allow-list of constants. The first four keep PHP behaviour
+in every dialect.
+
+The language itself: literals, arrays `[1, 2]`, hashes `{a: 1}`, `/* comments */`, numbers like `1_000` and
+`1e3`, property, method and `[]` access, and the operators
+`+ - * / % ** ~ .. & | ^ << >> == === != !== < > <= >= && || ! and or xor not in "not in" contains "starts with"
+"ends with" matches ?: ?? ?.`.
 
 ## Usage
 
@@ -52,16 +94,22 @@ use expression_language::*;
 
 let mut el = ExpressionLanguage::new();
 
-// custom function: the first closure compiles (to PHP), the second evaluates
+// custom function: the first closure compiles (to PHP), the second evaluates.
+// The engine does not check the argument count: never index `args` blindly.
 el.register(
     "double",
-    |args| format!("(2 * {})", args[0]),
-    |_values, args| expression_language::ops::mul(&args[0], &Value::Int(2)),
+    |args| format!("(2 * {})", args.join(", ")),
+    |_values, args| match args {
+        [n] => expression_language::ops::mul(n, &Value::Int(2)),
+        _ => Err(Error::Type("double() expects one argument".into())),
+    },
 )?;
 
 let user = DynObject::new("User")
     .property("name", "Ada")
-    .method("greet", |a| Ok(Value::String(format!("hi {}", a[0].as_str().unwrap_or("")))))
+    .method("greet", |a| {
+        Ok(Value::String(format!("hi {}", a.first().and_then(Value::as_str).unwrap_or(""))))
+    })
     .into_value();
 
 let mut vars = Values::new();
@@ -73,7 +121,8 @@ el.evaluate("user?.missing ?? 'n/a'", &vars)?;        // "n/a"
 # Ok::<(), Error>(())
 ```
 
-Implement `Object` for your own types (`get_property`, `call_method`, `is_array_access` / `offset_get`, …).
+Implement `Object` for your own types (`get_property`, `call_method`, `is_array_access` / `offset_get`, ...). Guides:
+[functions](docs/guide-functions.md), [objects](docs/guide-objects.md).
 
 ### Providers and constants
 
@@ -103,14 +152,18 @@ el.lint("x + 1", &[], IGNORE_UNKNOWN_VARIABLES)?;
 # Ok::<(), expression_language::Error>(())
 ```
 
-Errors are `Error::{Syntax, Runtime, DivisionByZero, Type, Value, Arithmetic, Logic, …}` with the same messages as
-Symfony (``Variable "a" is not valid around position 1 for expression `a + 1`. Did you mean "b"?``).
+`compile()` output is meant for another runtime (see [compiled expressions](docs/guide-compiled.md)). Errors are
+variants of [`Error`](https://docs.rs/expression-language/latest/expression_language/enum.Error.html) (`Syntax`,
+`Runtime`, `DivisionByZero`, `Type`, `Value`, `Arithmetic`, `Logic`, `Limit`, `Cancelled`, `AccessDenied`, ...;
+the enum is `#[non_exhaustive]`). In the PHP dialect the messages are Symfony's
+(``Variable "a" is not valid around position 1 for expression `a + 1`. Did you mean "b"?``).
 
 ### JavaScript dialect
 
-By default the crate speaks Symfony's PHP dialect. `Dialect::Js` follows the TypeScript port instead
-(JavaScript operators and truthiness, `~` stringifying with JS rules, `matches` returning a boolean,
-`compile()` emitting JavaScript, UTF-16 token cursors, the extra `isset()` and `now()` built-ins):
+`Dialect::Js` follows [typescript-expression-language](https://github.com/andreasnicolaou/typescript-expression-language)
+(JavaScript operators and truthiness, `~` stringifying with JS rules, `matches` returning a boolean, UTF-16 token
+cursors, the extra `isset()` and `now()` built-ins). Its `compile()` output mirrors that package, which is not
+always runnable JavaScript (`~` is written as `.`, and several operators become helper calls).
 
 ```rust
 use expression_language::*;
@@ -122,14 +175,14 @@ assert_eq!(el.compile("a + 1", &["a".into()])?, "(a + 1)");
 # Ok::<(), Error>(())
 ```
 
-The JS operators are verified against Node.js (`tools/js-oracle`), the PHP ones against PHP
-(`tools/php-oracle`).
+The JS operators are checked against Node.js (`tools/js-oracle`), the PHP ones against PHP (`tools/php-oracle`).
 
 ### Strict dialect
 
 `Dialect::Strict` is for business rules: expressions stored in a database and evaluated against records, where a
 wrong answer is worse than an error. It speaks the PHP syntax (same lexer, parser and precedence) but converts
-nothing implicitly: a wrong kind is an error, never a silent result.
+nothing implicitly: a wrong kind is an error, never a silent result. See
+[choosing a dialect](docs/guide-dialects.md).
 
 ```rust
 use expression_language::*;
@@ -178,7 +231,7 @@ run in `tests/strict.rs`):
 ### Untrusted expressions: limits, policy, cancellation
 
 The default configuration is Symfony-compatible and permissive. For rules written by users, opt in to bounds and
-an allow-list (see [`SECURITY.md`](SECURITY.md) for what the engine does and does not protect):
+an allow-list (see the [cookbook](docs/guide-untrusted-rules.md)):
 
 ```rust
 use expression_language::*;
@@ -202,9 +255,8 @@ sandboxed.
 
 ### Prepared expressions
 
-`ExpressionLanguage::evaluate` rebuilds the variable names and the cache key and looks the parsed expression up on
-every call. To run one expression against many records, prepare it once (about 14x faster on `a * b + c > 10`:
-roughly 110 ns instead of 1.6 us per evaluation, close to calling `Node::evaluate` directly):
+`ExpressionLanguage::evaluate` collects the variable names, builds the cache key and looks the parsed expression
+up on every call. To run one expression against many records, prepare it once:
 
 ```rust
 use expression_language::*;
@@ -230,15 +282,15 @@ assert_eq!(rule.evaluate_many_parallel(&records, 4), results);
 A `PreparedExpression` is `Clone` (one `Arc`) and `Send + Sync`, and keeps a snapshot of the functions, limits,
 access policy and dialect of the instance that made it. Variable names are declared and validated when preparing:
 an unknown variable is a syntax error then, and a declared variable that is missing from the values reads as `null`
-(where `evaluate` would fail at parse time). Custom functions and objects must be thread-safe for
-`evaluate_many_parallel`. `CompiledExpressionLanguage::prepare` wraps the stored nodes of a pre-registered
-expression. `cargo run --release --example prepared_bench` reproduces the numbers on your machine.
+(undefined, so an error, in `Strict`), where `evaluate` would fail at parse time. Custom functions and objects are
+called from several threads by `evaluate_many_parallel`. See [prepared expressions](docs/guide-prepared.md) and
+[caching](docs/guide-caching.md).
 
 ### Static analysis
 
-`ExpressionLanguage::analyze` reports what an expression depends on **without evaluating it**: handy for computed
-fields, dynamic forms, permission engines, dependency graphs, autocompletion and visual editors. It accepts any
-variable and function, in the dialect of the instance:
+`ExpressionLanguage::analyze` reports what an expression depends on **without evaluating it**: computed fields,
+dynamic forms, permission engines, dependency graphs, editors. It accepts any variable and function, in the
+dialect of the instance:
 
 ```rust
 use expression_language::analysis::Certainty;
@@ -262,15 +314,11 @@ assert_eq!((span.start, span.end), (27, 38));
 # Ok::<(), expression_language::Error>(())
 ```
 
-An `Analysis` lists the variables (first-use order, and whether `??` guards every use), static property and index
-paths (`items[0].price`, `rows[].id`), functions, methods (with their receiver), operators, literals, the accesses
-that cannot be resolved statically (`items[i]`, `f(x).name`, as `dynamic_dependencies`), the depth and node count
-of the tree and a documented complexity estimate. Dependencies are *definite* or *potential* following the
-short-circuit rules of `and`/`or`, `?:`, `??` and `?.`. With the `serde` feature the result is serializable
-(JSON shape in the `analysis` module docs), and `Display`/`report()` give a human summary.
-
-To write your own analyses, `Node::accept` drives a `Visitor` (pre/post-order hooks per kind of node, with skip
-and stop), `Node::walk` does the same with a closure, and `Node::map`/`Node::transform` build rewritten trees:
+An `Analysis` lists variables, static property and index paths (`items[0].price`, `rows[].id`), functions,
+methods, operators, literals, the accesses that cannot be resolved statically (`dynamic_dependencies`) and size
+metrics, each *definite* or *potential* following the short-circuit rules. To write your own analyses,
+`Node::accept` drives a `Visitor`, `Node::walk` does the same with a closure, and `Node::map` /
+`Node::transform` build rewritten trees ([guide](docs/guide-analysis.md)):
 
 ```rust
 use expression_language::visitor::{Flow, NodeContext, Visitor};
@@ -295,15 +343,15 @@ assert_eq!(strings.0, ["admin", "staff"]);
 # Ok::<(), expression_language::Error>(())
 ```
 
-Nodes carry no positions; `Parser::parse_with_spans` (on a stream from `Lexer::tokenize_with_spans`) returns a
-side table, `SpanMap`, indexed by the pre-order position of each node, and `Analysis::of_with_spans` uses it.
+Nodes carry no positions; `Parser::parse_with_spans` returns a side table (`SpanMap`) indexed by the pre-order
+position of each node.
 
 ### Schema validation
 
 `lint` only tells whether an expression is syntactically valid. `ExpressionLanguage::validate` checks it against a
 `Schema` (the variables, object properties and functions you intend to offer) **without evaluating anything**, and
-returns structured `Diagnostic`s: a severity, a stable code, a message, the span in the source (byte and UTF-16
-offsets), the expected and actual `Type` and, for typos, a "did you mean" suggestion. Syntax errors are still `Err`.
+returns `Diagnostic`s with a severity, a stable code (`EL001`-`EL010`), a message, the source span, the expected
+and actual types and "did you mean" suggestions. Syntax errors are still `Err`.
 
 ```rust
 use expression_language::schema::{Object, Schema, Type};
@@ -335,81 +383,149 @@ assert_eq!(el.validate("order.status == 'bogus'", &schema)?[0].code, "EL008");
 # Ok::<(), expression_language::Error>(())
 ```
 
-PHP and JavaScript are not statically typed, and validation does not pretend they are. A schema is an opt-in
-declaration; it uses the dialect of the instance to sort what it finds into three groups, and says nothing when it
-cannot tell (`Type::Any` and `Type::Unknown` are valid everywhere, and an open schema accepts what it does not mention):
+It is not static typing: provable failures are errors, possibly-failing code and implicit coercions are warnings
+or hints, and it stays silent when it cannot tell. The codes and schema builders are described in the
+[validation guide](docs/guide-validation.md).
 
-* **provable failures are errors**: an unknown function, a wrong argument count, `[1] + 1` or `'abc' * 2` in PHP,
-  `x / 0`, a property read on a number or on a value that is always `null`;
-* **sometimes-wrong is a warning**: a possibly-`null` access (`user.active` when `user` is optional), a union where one
-  alternative fails. Short-circuits are followed: `user && user.active`, `user ? user.name : ''`,
-  `user != null && ...`, `user?.name` and `user.name ?? ''` are fine;
-* **implicit coercions are warnings or hints, never errors**: `'5' + 3` is `8` in PHP and `"53"` in JavaScript, and
-  nothing throws on `+` in the JS dialect. An error inside a part that may not run (the right side of `&&`, a branch of
-  `?:`) is reported as a warning.
+## Compatibility
 
-| Code | Meaning |
-|---|---|
-| `EL001` | unknown variable (closed schema) |
-| `EL002` | unknown property (object that denies extra properties, or any object of a closed schema) |
-| `EL003` | unknown function |
-| `EL004` | wrong number of arguments |
-| `EL005` | argument type mismatch |
-| `EL006` | operator applied to unsuitable or implicitly coerced types, division by a literal zero |
-| `EL007` | deprecated function |
-| `EL008` | comparison that is always true or false by type (`status == 'bogus'` for `'open' \| 'closed'`) |
-| `EL009` | access on a value that may be, or always is, `null` |
-| `EL010` | property, index or method access that the type does not support |
+Compatibility means: what the tests compare is equal; anything else may differ. Report a difference you find.
 
-Schemas are built with dotted paths (`order.total`), `[]` for array elements (`items[].price`), nested `Object`s,
-enumerations, unions, `optional` and string-keyed maps; `closed()` rejects what is not declared. Functions are checked
-against the `FunctionSignature` attached to the registered `ExpressionFunction` (`describe`, `param`, `returns`,
-`example`, and the `deterministic`, `pure` and `side_effects` flags, which are metadata only and do not change evaluation)
-or declared with `Schema::function`; the built-ins (`min`, `max`, `count`, `constant`, `enum`, and `now`/`isset` in JS) and
-the four providers carry theirs. `validate` also takes a `ParsedExpression` or a `PreparedExpression`
-(`validate_parsed`). With the `serde` feature `Diagnostic`, `Schema`, `Type` and `FunctionSignature` are serializable;
-the JSON shape is documented in the `diagnostics` and `schema` modules.
+### With Symfony ExpressionLanguage (`Dialect::Php`)
 
-### Cargo features
+Checked against the real component on PHP 8.5, at the revision pinned in `tools/regen-fixtures.sh`
+(`tests/differential.rs`: about 22,000 evaluation cases and 670 syntax cases) and with ported Symfony tests:
 
-- `serde` (off by default): JSON serialization of `Node` / `ParsedExpression`, and `SerializedParsedExpression`.
+* results and value semantics (loose comparisons, numeric strings, integer overflow to float);
+* error class and message (`ArgumentCountError` is reported as `TypeError`, and PHP's `, called in ...` suffix is
+  dropped);
+* `compile()` output and node dumps; `dump_compiled()` generates Symfony's PHP file.
+
+Deliberately or necessarily different:
+
+| Topic | Symfony | This crate |
+|---|---|---|
+| Compiled code | executed by PHP | emitted only; Rust cannot run it |
+| `matches` | PCRE | the `regex` crate: delimiters and flags `imsxUuA`; no lookaround or backreferences |
+| `a..b` size | PHP's `range()` limit | 1,000,000 elements by default |
+| Strings | byte strings | UTF-8; invalid results (`substr` cutting a character) become U+FFFD |
+| Missing array key or object property | `null` with a PHP warning | `null`, no warning |
+| Host objects | any PHP object | types implementing `Object` |
+| `constant()` / `enum()` | PHP's constants | a `Constants` registry you fill (PHP core constants preloaded) |
+| Cache | PSR-6 pool | the `ExpressionCache` trait; opaque, namespaced keys |
+| `CompiledExpressionLanguage` | `require`s the generated file | keeps `CompiledExpressions` in memory |
+| Errors | exceptions | the `Error` enum |
+
+Additions with no Symfony counterpart: limits, access policy, cancellation, prepared expressions, analysis,
+validation, the `Strict` dialect and the optional providers (modelled on the TypeScript port).
+
+### With typescript-expression-language (`Dialect::Js`)
+
+Its test suite (version 3.2.1) is ported to `tests/ts_*.rs` with the same inputs and expectations, and the
+JavaScript operators are compared with Node.js (`tests/differential_js.rs`: about 13,000 applications over 26
+values). [`TS_DIVERGENCES.md`](TS_DIVERGENCES.md) records which tests cannot be expressed in Rust.
+
+Same: syntax, operators and truthiness, built-ins, `compile()` output format, provider names.
+
+Different:
+
+* there is no `undefined` (only `null`) and no `-0`;
+* arrays are values, so `==` between two arrays is always `false`;
+* no JavaScript globals, prototypes or `new Function`: functions and objects are written in Rust
+  (`ExpressionFunction::simple_js` is the counterpart of `fromJs` for the compiled form);
+* the providers follow PHP 8 behaviour, whereas the package's are built on Locutus: compare edge cases;
+* `matches` uses the Rust `regex` crate (no lookaround or backreferences);
+* the API, errors and serialized form are this crate's, not the package's.
+
+### Known differences and limitations (all dialects)
+
+* An unknown variable is a syntax error. A variable that was declared when parsing or preparing but is missing
+  from the values reads as `null` (`Strict`: an error).
+* A missing array key or object property is `null` in `Php` and `Js`, and an error in `Strict`; reading a property
+  of a non-object is an error in all three.
+* `DateProvider` has no time-zone database: `UTC`, offsets and abbreviations work; `strtotime` returns `false` for
+  names such as `Europe/Paris`.
+* Debug builds use much more stack than release builds near the 256-level nesting limit
+  ([`AUDIT.md`](AUDIT.md), M3).
+
+## Security
+
+Evaluating expressions written by other people is a security decision. [`SECURITY.md`](SECURITY.md) has the
+threat model and how to report a vulnerability. In short:
+
+* the engine has no `unsafe`, no `eval` and no I/O of its own, bounds parser nesting, and uses a linear-time
+  regex engine;
+* the **default profile is permissive**: use `ExecutionLimits::untrusted()`, a deny-by-default `AccessPolicy` and
+  a cancellation token ([cookbook](docs/guide-untrusted-rules.md));
+* functions, methods and `Object` implementations you register are **not sandboxed**;
+* indexing a plain array is data access and is not covered by the policy: pass only what a rule may see;
+* never execute `compile()` output of untrusted expressions without a sandbox; load serialized trees only from
+  trusted sources.
+
+## Performance
+
+Headline figures from [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md), measured on an Apple M2 Max laptop under
+load (treat absolute values as roughly +-20%; method and raw data are there):
+
+| Measure (`a * 2 + b - 3` unless noted) | Time |
+|---|--:|
+| Evaluating a parsed tree (`Node::evaluate`) | 113 ns, no allocation |
+| `PreparedExpression::evaluate` (`a * b + c > 10`) | 111 ns |
+| `parse` on a warm cache | 352 ns |
+| Lex and parse, no cache (Symfony on PHP 8.5: 14.3 µs) | 1.41 µs |
+| Evaluating the tree, Symfony on PHP 8.5 | 1.52 µs (Rust: 113 ns) |
+
+The cross-language rows compare single stages, not whole applications; for `evaluate()` end to end the gap is much
+smaller (Symfony caches well), so check the tables before drawing conclusions. If one expression runs often, use
+`prepare`. `cargo run --release --example prepared_bench` measures your machine.
 
 ## How fidelity is checked
 
-- **Symfony's PHP tests**, ported: lexer, parser, nodes, `ExpressionLanguage`, `ConstantFunctionProvider`,
-  `CompiledExpressionLanguage` → `tests/{lexer,parser,nodes,expression_language,constants,compiled,…}.rs`.
-- **The TypeScript tests, verbatim** (`tests/ts_*.rs`): every `describe`/`test` of the
-  [typescript-expression-language](https://github.com/andreasnicolaou/typescript-expression-language) package with
-  the same inputs and expectations, run in `Dialect::Js`. Expectations are never edited; the few tests with no Rust
-  equivalent (prototype pollution, `new Function`, …) are `#[ignore]`d with a reason (see `TS_DIVERGENCES.md`).
-- **JS differential tests** (`tests/differential_js.rs`): ~13,000 operator applications over 26 JS values compared with
-  Node.js.
-- **Differential tests** (`tests/differential.rs`): ~22,000 expressions (every binary operator × 26 PHP values,
-  unary operators, ternaries, functions, ~670 syntax cases) run against **the real Symfony component on PHP 8.5**;
-  results, error class and message, compiled code and dumps must match. The providers were compared with PHP over
-  ~85,000 generated calls. Regenerate the fixtures with `tools/php-oracle/regen.sh <symfony checkout>` (the fixtures
-  and the tool live in the repository, not in the published crate).
+* **Symfony's PHP tests**, ported: lexer, parser, nodes, `ExpressionLanguage`, `ConstantFunctionProvider`,
+  `CompiledExpressionLanguage` (`tests/{lexer,parser,nodes,expression_language,constants,compiled,...}.rs`).
+* **The TypeScript tests** (`tests/ts_*.rs`), run in `Dialect::Js`; the few with no Rust equivalent are
+  `#[ignore]`d with a reason.
+* **Differential tests** against the real Symfony component and Node.js; the fixtures are regenerated or verified
+  with `tools/regen-fixtures.sh [--check]` (they live in the repository, not in the published crate).
+* **Strict dialect**: 626 vectors in [`docs/strict-vectors.json`](docs/strict-vectors.json) (`tests/strict.rs`).
+* Property tests and fuzz targets for robustness.
 
-## Known differences from Symfony/PHP
+## Documentation
 
-- `compile()` generates **PHP** (or JS in the JS dialect); Rust cannot execute it. It is useful for debugging,
-  caching or handing expressions to another runtime.
-- `matches` uses the `regex` crate: delimiters and the flags `imsxUuA` work, but there is no lookaround or
-  backreferences.
-- Ranges (`a..b`) are capped at 1,000,000 elements (PHP: 2³⁰).
-- Strings are UTF-8; PHP byte strings that are not valid UTF-8 are converted lossily (`strrev` / `substr` cutting a
-  multibyte character return U+FFFD).
-- Unknown properties, variables or array keys evaluate to `null` (PHP emits a warning); in the Strict dialect they are errors.
-- `CompiledExpressionLanguage`: precompiled data lives in memory (`CompiledExpressions`) instead of a `require`d
-  file; `dump_compiled()` does generate the same PHP file as Symfony.
-- `DateProvider` has no time-zone database: only `UTC`, offsets and abbreviations work; `strtotime` returns
-  `false` for names such as `Europe/Paris`.
-- Minimum supported Rust version: 1.85. The crate forbids `unsafe` and builds for `wasm32-unknown-unknown` (install a clock with `clock::set_time_source`, since that target has none).
-- In debug builds the 2 MiB stack of test threads can overflow near the 256-level nesting limit; release builds are fine.
+Guides:
 
-## More documentation
+* [Custom functions, providers and constants](docs/guide-functions.md)
+* [Custom objects](docs/guide-objects.md)
+* [Running untrusted rules: limits, policy, cancellation](docs/guide-untrusted-rules.md)
+* [Prepared expressions and batches](docs/guide-prepared.md)
+* [Caching](docs/guide-caching.md)
+* [Static analysis and the visitor](docs/guide-analysis.md)
+* [Schema validation and diagnostics](docs/guide-validation.md)
+* [Choosing a dialect](docs/guide-dialects.md) and the [Strict specification](docs/strict-dialect.md)
+* [Compiled expressions](docs/guide-compiled.md)
+* [Serialization](docs/guide-serialization.md)
+* [Testing your rules](docs/guide-testing.md)
 
-[`AUDIT.md`](AUDIT.md) (technical audit) · [`ROADMAP.md`](ROADMAP.md) · [`SECURITY.md`](SECURITY.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`TS_DIVERGENCES.md`](TS_DIVERGENCES.md)
+Runnable examples (`cargo run --example <name>`):
+
+| Example | Shows |
+|---|---|
+| [`basic`](examples/basic.rs) | evaluate, variables, errors, lint, compile |
+| [`rules_engine`](examples/rules_engine.rs) | prepared rules over a batch, in parallel |
+| [`untrusted_rules`](examples/untrusted_rules.rs) | Strict, limits, policy, validation, deadline |
+| [`custom_objects`](examples/custom_objects.rs) | objects, functions, providers, constants |
+| [`form_builder`](examples/form_builder.rs) | analysis, validation, visitor, rewriting |
+| [`dialects`](examples/dialects.rs) | the same expressions in `Php`, `Js` and `Strict` |
+| [`caching`](examples/caching.rs) | a custom, shared `ExpressionCache` |
+| [`compiled`](examples/compiled.rs) | `compile()` and `CompiledExpressionLanguage` |
+| [`serialization`](examples/serialization.rs) | stored parsed trees (`--features serde`) |
+| [`testing_rules`](examples/testing_rules.rs) | testing rules like code |
+| [`prepared_bench`](examples/prepared_bench.rs) | timing the ways to evaluate (`--release`) |
+
+Project: [`API docs`](https://docs.rs/expression-language) · [`MIGRATION.md`](MIGRATION.md) ·
+[`STABILITY.md`](STABILITY.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`SECURITY.md`](SECURITY.md) ·
+[`CONTRIBUTING.md`](CONTRIBUTING.md) · [`ROADMAP.md`](ROADMAP.md) · [`AUDIT.md`](AUDIT.md) ·
+[`TS_DIVERGENCES.md`](TS_DIVERGENCES.md)
 
 ## License
 
